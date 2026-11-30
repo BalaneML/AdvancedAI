@@ -7,13 +7,46 @@ import torch.nn as nn
 from torch.autograd import Variable
 
 
+# [exp/yokoyama-clstm-speed] inference-speed switches (default OFF = Baseline behaviour)
+#   hidden_on_device: create the zero h/c (and peephole) tensors directly on the weights' device
+#                     instead of CPU zeros + .to(device) every forward (W1).
+#   gates: 'original'    -> Baseline gate formula, including the always-zero peephole terms.
+#          'no_peephole' -> same formula without c*Wci, c*Wcf, cc*Wco (W2). Wc* are never trained
+#                           (plain zero tensors, not parameters), so the outputs are unchanged.
+#          'compiled'    -> 'no_peephole' with the element-wise gate math fused by torch.compile.
+#                           Convolutions stay in eager mode; only rounding of the fused math may differ.
+GATE_MODES = ('original', 'no_peephole', 'compiled')
+
+
+def _gates(xi, hi, xf, hf, xc, hc, xo, ho, c):
+    ci = torch.sigmoid(xi + hi)
+    cf = torch.sigmoid(xf + hf)
+    cc = cf * c + ci * torch.tanh(xc + hc)
+    co = torch.sigmoid(xo + ho)
+    ch = co * torch.tanh(cc)
+    return ch, cc
+
+
+_compiled_gates = None
+
+
+def _get_compiled_gates():
+    # Compiled lazily so that importing this module never triggers torch.compile.
+    # dynamic=True: one graph serves all five cell shapes (and any batch size).
+    global _compiled_gates
+    if _compiled_gates is None:
+        _compiled_gates = torch.compile(_gates, dynamic=True, fullgraph=True)
+    return _compiled_gates
 
 
 class ConvLSTMCell(nn.Module):
-    def __init__(self, input_channels, hidden_channels, kernel_size, conv_stride, ):
+    def __init__(self, input_channels, hidden_channels, kernel_size, conv_stride, hidden_on_device=False, gates='original'):
         super(ConvLSTMCell, self).__init__()
 
         assert hidden_channels % 2 == 0
+        assert gates in GATE_MODES, 'clstm_gates must be one of %s' % (GATE_MODES,)
+        self.hidden_on_device = hidden_on_device
+        self.gates = gates
 
         self.input_channels = input_channels
         self.hidden_channels = hidden_channels
@@ -42,6 +75,10 @@ class ConvLSTMCell(nn.Module):
         #print("wci shape: ",self.Wxi(x).shape)
         #print("whi shape: ", self.Whi(x).shape)
         #print("self wci op shape: ",(c * self.Wci).shape)
+        if self.gates != 'original':
+            gate_fn = _get_compiled_gates() if self.gates == 'compiled' else _gates
+            return gate_fn(self.Wxi(x), self.Whi(h), self.Wxf(x), self.Whf(h),
+                         self.Wxc(x), self.Whc(h), self.Wxo(x), self.Who(h), c)
         ci = torch.sigmoid(self.Wxi(x) + self.Whi(h) + c * self.Wci)
         cf = torch.sigmoid(self.Wxf(x) + self.Whf(h) + c * self.Wcf)
         cc = cf * c + ci * torch.tanh(self.Wxc(x) + self.Whc(h))
@@ -50,6 +87,16 @@ class ConvLSTMCell(nn.Module):
         return ch, cc
 
     def init_hidden(self, batch_size, hidden, shape):
+        if self.hidden_on_device:
+            size = (batch_size, hidden, shape[0]//self.conv_stride, shape[1]//self.conv_stride)
+            weight = self.Wxi.weight
+            if self.gates == 'original' and self.Wci is None:
+                peephole = (1,) + size[1:]
+                self.Wci = torch.zeros(peephole, device=weight.device, dtype=weight.dtype)
+                self.Wcf = torch.zeros(peephole, device=weight.device, dtype=weight.dtype)
+                self.Wco = torch.zeros(peephole, device=weight.device, dtype=weight.dtype)
+            return (torch.zeros(size, device=weight.device, dtype=weight.dtype),
+                    torch.zeros(size, device=weight.device, dtype=weight.dtype))
         if self.Wci is None:
             self.Wci = Variable(torch.zeros(1, hidden, shape[0]//self.conv_stride, shape[1]//self.conv_stride)).to(torch.device('cuda' if torch.cuda.is_available() else 'cpu'))
             self.Wcf = Variable(torch.zeros(1, hidden, shape[0]//self.conv_stride, shape[1]//self.conv_stride)).to(torch.device('cuda' if torch.cuda.is_available() else 'cpu'))
@@ -67,7 +114,7 @@ class ConvLSTM(nn.Module):
     # hidden state is a list of succeeding lstm layers.
     def __init__(self, input_channels, hidden_channels, kernel_size, conv_stride,
                  pool_kernel_size=(2,2), step=1, effective_step=[1],
-                 batch_normalization=True, dropout=0,):
+                 batch_normalization=True, dropout=0, hidden_on_device=False, gates='original'):
         super(ConvLSTM, self).__init__()
         self.input_channels = [input_channels] + hidden_channels
         self.hidden_channels = hidden_channels
@@ -90,7 +137,8 @@ class ConvLSTM(nn.Module):
             for i in range(self.num_layers)])
         for i in range(self.num_layers):
             name = 'cell{}'.format(i)
-            cell = ConvLSTMCell(self.input_channels[i], self.hidden_channels[i], self.kernel_size, self.conv_stride)
+            cell = ConvLSTMCell(self.input_channels[i], self.hidden_channels[i], self.kernel_size, self.conv_stride,
+                                hidden_on_device=hidden_on_device, gates=gates)
             setattr(self, name, cell)
            
             
