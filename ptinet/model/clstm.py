@@ -15,7 +15,13 @@ from torch.autograd import Variable
 #                           (plain zero tensors, not parameters), so the outputs are unchanged.
 #          'compiled'    -> 'no_peephole' with the element-wise gate math fused by torch.compile.
 #                           Convolutions stay in eager mode; only rounding of the fused math may differ.
-GATE_MODES = ('original', 'no_peephole', 'compiled')
+#          'merged'      -> 'compiled' with the four x-convs and the four h-convs each merged into one conv
+#                           (weights concatenated from the trained ones, W4). The x-conv biases are added
+#                           inside the fused kernel. Rounding may differ (different conv algorithm).
+#   skip_zero_state: at step 0 (h = c = 0) compute only the x-convs and the input, cell and output
+#                    gates (W3). The skipped terms are exact zeros, so the values are unchanged.
+#                    Needs gates != 'original'.
+GATE_MODES = ('original', 'no_peephole', 'compiled', 'merged')
 
 
 def _gates(xi, hi, xf, hf, xc, hc, xo, ho, c):
@@ -27,26 +33,51 @@ def _gates(xi, hi, xf, hf, xc, hc, xo, ho, c):
     return ch, cc
 
 
-_compiled_gates = None
+def _gates_step0(xi, xc, xo):
+    # h = c = 0: Wh*(h) = 0 and cf * c = 0, so the forget gate is not needed.
+    ci = torch.sigmoid(xi)
+    cc = ci * torch.tanh(xc)
+    co = torch.sigmoid(xo)
+    ch = co * torch.tanh(cc)
+    return ch, cc
 
 
-def _get_compiled_gates():
+def _merged_gates(gx, gh, bias, c):
+    # (conv + bias) + h-conv: the same addition order as Wx*(x) + Wh*(h) in the Baseline.
+    xi, xf, xc, xo = (gx + bias).chunk(4, 1)
+    hi, hf, hc, ho = gh.chunk(4, 1)
+    return _gates(xi, hi, xf, hf, xc, hc, xo, ho, c)
+
+
+def _merged_gates_step0(gx, bias):
+    xi, _, xc, xo = (gx + bias).chunk(4, 1)
+    return _gates_step0(xi, xc, xo)
+
+
+_compiled = {}
+
+
+def _compiled_fn(fn):
     # Compiled lazily so that importing this module never triggers torch.compile.
     # dynamic=True: one graph serves all five cell shapes (and any batch size).
-    global _compiled_gates
-    if _compiled_gates is None:
-        _compiled_gates = torch.compile(_gates, dynamic=True, fullgraph=True)
-    return _compiled_gates
+    if fn not in _compiled:
+        _compiled[fn] = torch.compile(fn, dynamic=True, fullgraph=True)
+    return _compiled[fn]
 
 
 class ConvLSTMCell(nn.Module):
-    def __init__(self, input_channels, hidden_channels, kernel_size, conv_stride, hidden_on_device=False, gates='original'):
+    def __init__(self, input_channels, hidden_channels, kernel_size, conv_stride, hidden_on_device=False, gates='original',
+                 skip_zero_state=False):
         super(ConvLSTMCell, self).__init__()
 
         assert hidden_channels % 2 == 0
         assert gates in GATE_MODES, 'clstm_gates must be one of %s' % (GATE_MODES,)
+        assert not (skip_zero_state and gates == 'original'), 'clstm_skip_zero_state needs clstm_gates other than original'
         self.hidden_on_device = hidden_on_device
         self.gates = gates
+        self.skip_zero_state = skip_zero_state
+        self._merged_key = None
+        self._merged = None
 
         self.input_channels = input_channels
         self.hidden_channels = hidden_channels
@@ -75,8 +106,19 @@ class ConvLSTMCell(nn.Module):
         #print("wci shape: ",self.Wxi(x).shape)
         #print("whi shape: ", self.Whi(x).shape)
         #print("self wci op shape: ",(c * self.Wci).shape)
+        if self.gates == 'merged':
+            wx, bx, wh = self._merged_weights()
+            gx = nn.functional.conv2d(x, wx, None, self.conv_stride, self.padding)
+            if h is None:
+                return _compiled_fn(_merged_gates_step0)(gx, bx)
+            gh = nn.functional.conv2d(h, wh, None, 1, self.padding)
+            return _compiled_fn(_merged_gates)(gx, gh, bx, c)
         if self.gates != 'original':
-            gate_fn = _get_compiled_gates() if self.gates == 'compiled' else _gates
+            compiled = self.gates == 'compiled'
+            if h is None:
+                gate_fn = _compiled_fn(_gates_step0) if compiled else _gates_step0
+                return gate_fn(self.Wxi(x), self.Wxc(x), self.Wxo(x))
+            gate_fn = _compiled_fn(_gates) if compiled else _gates
             return gate_fn(self.Wxi(x), self.Whi(h), self.Wxf(x), self.Whf(h),
                          self.Wxc(x), self.Whc(h), self.Wxo(x), self.Who(h), c)
         ci = torch.sigmoid(self.Wxi(x) + self.Whi(h) + c * self.Wci)
@@ -86,7 +128,32 @@ class ConvLSTMCell(nn.Module):
         ch = co * torch.tanh(cc)
         return ch, cc
 
+    def _merged_weights(self):
+        """Concatenated [i, f, c, o] weights. Not parameters or buffers, so the state_dict is unchanged.
+
+        With autograd enabled they are rebuilt every call (gradients reach the original weights).
+        Otherwise they are cached and rebuilt when any source weight is replaced, moved or updated in place
+        (e.g. load_state_dict), detected through data_ptr and the tensor version counter.
+        """
+        xs = (self.Wxi, self.Wxf, self.Wxc, self.Wxo)
+        hs = (self.Whi, self.Whf, self.Whc, self.Who)
+
+        def build():
+            return (torch.cat([m.weight for m in xs], 0),
+                    torch.cat([m.bias for m in xs], 0).view(1, -1, 1, 1),
+                    torch.cat([m.weight for m in hs], 0))
+        if torch.is_grad_enabled():
+            return build()
+        tensors = [m.weight for m in xs + hs] + [m.bias for m in xs]
+        key = tuple((t.data_ptr(), t._version) for t in tensors)
+        if key != self._merged_key:
+            self._merged = build()
+            self._merged_key = key
+        return self._merged
+
     def init_hidden(self, batch_size, hidden, shape):
+        if self.skip_zero_state:
+            return (None, None)  # step 0 runs the zero-state path in forward
         if self.hidden_on_device:
             size = (batch_size, hidden, shape[0]//self.conv_stride, shape[1]//self.conv_stride)
             weight = self.Wxi.weight
@@ -114,7 +181,7 @@ class ConvLSTM(nn.Module):
     # hidden state is a list of succeeding lstm layers.
     def __init__(self, input_channels, hidden_channels, kernel_size, conv_stride,
                  pool_kernel_size=(2,2), step=1, effective_step=[1],
-                 batch_normalization=True, dropout=0, hidden_on_device=False, gates='original'):
+                 batch_normalization=True, dropout=0, hidden_on_device=False, gates='original', skip_zero_state=False):
         super(ConvLSTM, self).__init__()
         self.input_channels = [input_channels] + hidden_channels
         self.hidden_channels = hidden_channels
@@ -138,7 +205,7 @@ class ConvLSTM(nn.Module):
         for i in range(self.num_layers):
             name = 'cell{}'.format(i)
             cell = ConvLSTMCell(self.input_channels[i], self.hidden_channels[i], self.kernel_size, self.conv_stride,
-                                hidden_on_device=hidden_on_device, gates=gates)
+                                hidden_on_device=hidden_on_device, gates=gates, skip_zero_state=skip_zero_state)
             setattr(self, name, cell)
            
             

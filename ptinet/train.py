@@ -454,7 +454,7 @@ if __name__ == '__main__':
             if arg in config:
                 setattr(args, arg, config[arg])
         # [exp/yokoyama-clstm-speed] config-only switches (no CLI flag); absent keys keep the Baseline behaviour
-        for arg in ('clstm_hidden_on_device', 'clstm_gates'):
+        for arg in ('clstm_hidden_on_device', 'clstm_gates', 'clstm_skip_zero_state'):
             if arg in config:
                 setattr(args, arg, config[arg])
     # [patch] fall back to CPU when CUDA is not available

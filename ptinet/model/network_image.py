@@ -65,7 +65,8 @@ class PTINet(nn.Module):
             elif args.image_network == 'clstm':
                 # [exp/yokoyama-clstm-speed] speed switches; absent keys keep the Baseline behaviour
                 self.clstm=ConvLSTM(input_channels=3, hidden_channels=[128, 64, 64, 32, 32], kernel_size=3, conv_stride=1,pool_kernel_size=(2, 2), step=5, effective_step=[4],
-                                    hidden_on_device=getattr(args, 'clstm_hidden_on_device', False), gates=getattr(args, 'clstm_gates', 'original'))
+                                    hidden_on_device=getattr(args, 'clstm_hidden_on_device', False), gates=getattr(args, 'clstm_gates', 'original'),
+                                    skip_zero_state=getattr(args, 'clstm_skip_zero_state', False))
                 self.pooling_h = nn.AdaptiveAvgPool2d((1, 1))
                 self.pooling_c = nn.AdaptiveAvgPool2d((1, 1))
                 self.linear_c= nn.Linear(in_features=32, out_features=512)
