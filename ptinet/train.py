@@ -90,6 +90,7 @@ def parse_args():
     parser.add_argument('--resume_epochs', type=str2bool, default=False)
     parser.add_argument('--part1_image_factorial', type=str2bool, default=False)
     parser.add_argument('--jaad_horizon_study', type=str2bool, default=False)
+    parser.add_argument('--flow_image_factorial', type=str2bool, default=False)
     parser.add_argument('--n_epochs', type=int, default=100)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--train_video_fraction', type=float, default=1.0)
@@ -124,6 +125,11 @@ def parse_args():
 
 
 def train(args, train, val):
+    if getattr(args, 'flow_image_factorial', False) and (
+            args.dataset != 'jaad' or args.output != 15 or not args.skip_test
+            or not args.resume_epochs or not args.use_opticalflow or not args.use_attribute
+            or not args.use_image or getattr(args, 'raw_flow', False)):
+        raise ValueError("Flow/image factorial requires JAAD output 15, RGB, RGBA flow, LCF and validation-only resume")
     if getattr(args, 'part1_image_factorial', False):
         if (args.dataset != 'jaad' or args.output != 15 or args.use_opticalflow
                 or not args.skip_test or not args.resume_epochs):
