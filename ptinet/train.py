@@ -1,6 +1,7 @@
 import time
 import os
 import argparse
+import math
 import random
 from pathlib import Path
 
@@ -186,6 +187,7 @@ def train(args, train, val):
 
     first_epoch = 0
     best_file = None
+    horizon_check = getattr(args, 'horizon_epoch_check', None)
     resume_enabled = getattr(args, 'resume_epochs', False)
     run_dir = Path(args.out_dir) / args.log_name
     resume_path = run_dir / 'resume_epoch.pt'
@@ -259,12 +261,16 @@ def train(args, train, val):
             crossing_loss /= future_cross.shape[1]
             
             loss = speed_loss + crossing_loss + mloss
+            if horizon_check is not None:
+                loss_value = float(loss.detach())
+                if not math.isfinite(loss_value):
+                    raise ValueError(f"Non-finite training loss at epoch {epoch + 1}, batch {idx + 1}")
             loss.backward()
             optimizer.step()
             
             avg_epoch_train_s_loss += float(speed_loss)
             avg_epoch_train_c_loss += float(crossing_loss)
-            avg_epoch_train_t_loss += float(loss)
+            avg_epoch_train_t_loss += float(loss) if horizon_check is None else loss_value
             if DEV.type == 'cuda': torch.cuda.synchronize()
         if args.save:
             print('\nSaving ...')
@@ -443,6 +449,8 @@ def train(args, train, val):
             '| fde: %.4f'% fde, '| aiou: %.4f'% aiou, '| fiou: %.4f'% fiou, '| state_acc: %.4f'% avg_acc,acc, 
             '| intention_acc: %.4f'% intent_acc,acc_int, '| f1_int: %.4f'%f1_int,f1_intt, '| f1_state: %.4f'% f1_state,f1_sc, '| pre: %.4f'% pre, '| recall_sc: %.4f'% recall_sc,'| pre_int: %.4f'% pre_int, '| recall_int: %.4f'% recall_int,
             )
+        if horizon_check is not None:
+            horizon_check(epoch + 1, avg_epoch_train_t_loss, data)
    
 
     if resume_enabled:
