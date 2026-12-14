@@ -18,6 +18,7 @@ class MobileTemporal(nn.Module):
         self.register_buffer('mean', torch.tensor([.485, .456, .406]).view(1, 3, 1, 1))
         self.register_buffer('std', torch.tensor([.229, .224, .225]).view(1, 3, 1, 1))
         self.cached_prefix = None
+        self.update_cached_prefix = False
 
     def encode(self, frames):
         batch, length, channels, height, width = frames.shape
@@ -29,6 +30,8 @@ class MobileTemporal(nn.Module):
             features = self.encode(frames)
         else:
             features = torch.cat((self.cached_prefix, self.encode(frames[:, -1:])), dim=1)
+        if self.update_cached_prefix:
+            self.cached_prefix = features[:, 1:].detach().contiguous()
         _, state = self.gru(features)
         state = state[-1, :, :, None, None]
         return [], (state, state)
