@@ -47,7 +47,6 @@ def main():
   axes[j,0].set_title(f"{row['video_id']}・観測区間：自車{ego}／歩行者{ped}")
   axes[j,1].set_title(f'光フロー・白色比率 {value:.1%}')
   for ax in axes[j]:ax.axis('off')
- fig.tight_layout();fig.savefig(out/'rgb_flow_comparison.png',dpi=150);plt.close(fig)
  pd.DataFrame(summaries).to_csv(out/'summary.csv',index=False,float_format='%.17g');pd.DataFrame(coverage).to_csv(out/'coverage.csv',index=False)
  c.readme(out,'光フローPNGの確認',f'コマンド: `{c.PYTHON} {Path(__file__).resolve()}`（CPUのみ）。所要時間{time.monotonic()-start:.1f}秒。valから自車moving/stopped×歩行者moving/stationaryを各2例、可能な限り異なる動画を選ぶ。実際の群カバレッジはcoverage.csv。緑枠は対象歩行者の観測初frame bbox、動静ラベルは観測区間に基づく。\n\n白色判定：RGB全channel≥245かつmax−min≤10、alphaは比率計算から除外。RGBA alpha=255も確認。flow_vizはframeごとの相対正規化なので、白色比率は小さな可視化変位の指標で、絶対速度や静止の証明ではない。\n\n実装は公式RAFT FP32 iters20→flow_viz色画像→RGBA alpha255 PNG（960×540）。RAFTは960×540入力をpadし、出力をunpadして同解像度で保存、DataLoaderで4channelとして読み込み既定PIL W240×H426にresizeする。元のwidth/height順序は修正しない。\n\n指令に記載された論文設定：RAFT、240×420。本実装との相違は保存/計算解像度960×540、モデル入力の実形状H426×W240、4channel可視化PNG。論文の生flow channel数/正規化等は提示資料から未確認であり推測しない。')
  c.atomic(out/'status.json',{'status':'complete','commit_id':version,'scenes':len(selected),'elapsed_seconds':time.monotonic()-start})

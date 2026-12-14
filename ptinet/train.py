@@ -200,7 +200,6 @@ def train(args, train, val):
             mloss,speed_preds, crossing_preds = net(speed=speed, pos=pos,ped_attribute=ped_attribute,ped_behavior=ped_behavior,scene_attribute=scene_attribute,images=images,optical=optical,average=False)
             # speed_preds, crossing_preds = net(image_list=images, velocity=speed, position=pos,average=False)
             # intentions=0
-            # visual=viz.visualizer(inputs,speed_preds,crossing_preds,intentions,path='AUTHOR_WORKSPACE/Titan/titan_lstm_vae_clstm/bounding-box-prediction/visual')
             # visual.show_frame()
             # visual.show_sequence(save=True)
 
@@ -474,7 +473,7 @@ if __name__ == '__main__':
                 use_opticalflow=args.use_opticalflow,
                 **({'image_resize': [args.image_resize_width, args.image_resize_height],
                     'train_video_fraction': args.train_video_fraction}
-                   if args.dataset in ('jaad', 'titan') else {})
+                   if args.dataset == 'jaad' else {})
                 )
 
     os.makedirs(os.path.join(args.out_dir, args.log_name), exist_ok=True)

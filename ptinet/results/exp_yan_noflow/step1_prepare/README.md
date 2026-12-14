@@ -10,4 +10,3 @@ Baseline checkpoint・同じseedで改修前後の全出力を比較：最大差
 
 Commit ID: `fa962404d7f18bee4b47084d0b8ffb4efcc8dfa0`。評価はvalidationのみ。testは読み込み・評価しない。
 
-TITANのダウンロード準備は実際のリンク待ち。smoke完了はJAAD準備の完了であり、TITAN取得完了を意味しない。現時点でdisk648GiBの空きだが、パッケージ一覧取得前には容量十分と断定しない。

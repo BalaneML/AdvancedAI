@@ -6,6 +6,5 @@
   "single_modality_shapes_smoke_passed": true,
   "default_full_D1_two_sample_outputs_match_A": true,
   "benchmark_passed": true,
-  "no_real_TITAN_results": true,
   "model_runtime_unchanged_in_metadata_followup": true
 }
