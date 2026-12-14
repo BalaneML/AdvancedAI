@@ -30,7 +30,8 @@ class JAAD(torch.utils.data.Dataset):
                 use_opticalflow=False,
                 image_resize=[240, 426],
                 train_video_fraction=1.0,
-                raw_flow=False, raw_flow_root=None, raw_flow_scale=None
+                raw_flow=False, raw_flow_root=None, raw_flow_scale=None,
+                flow_png_root=None
                 ):
         
         print('*'*30)
@@ -52,6 +53,7 @@ class JAAD(torch.utils.data.Dataset):
         self.use_attribute=use_attribute
         self.use_opticalflow=use_opticalflow
         self.raw_flow = raw_flow
+        self.flow_png_root = Path(flow_png_root) if flow_png_root is not None else None
         if raw_flow:
             if not use_opticalflow or not raw_flow_root or raw_flow_scale is None or not np.isfinite(raw_flow_scale) or raw_flow_scale <= 0:
                 raise ValueError("Raw flow requires optical flow, a cache path and a positive global scale")
@@ -409,7 +411,11 @@ class JAAD(torch.utils.data.Dataset):
             op_path=copy.deepcopy(image_paths)
             image_paths_optical= []
             for ul in op_path:
-                image_paths_optical.append(ul.replace('images', 'opticalflow'))
+                if self.flow_png_root is None:
+                    image_paths_optical.append(ul.replace('images', 'opticalflow'))
+                else:
+                    frame = Path(ul)
+                    image_paths_optical.append(self.flow_png_root / frame.parent.name / frame.name)
             if self.raw_flow:
                 with ThreadPoolExecutor(max_workers=self.max_threads) as executor:
                     optical = torch.stack(list(executor.map(self._load_raw_flow, image_paths)))
