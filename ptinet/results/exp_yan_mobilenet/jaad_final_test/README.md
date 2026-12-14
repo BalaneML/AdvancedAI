@@ -1,16 +1,16 @@
-# PTINet JAAD test 集最终评价
+# PTINet の JAAD test 最終評価
 
-冻结第 1、2 部分按 validation 最低 ADE 选出的 18 个 checkpoint。原模型为有光流＋ConvLSTM＋LCF，最终方案为无光流＋MobileNetV3-Small＋GRU＋LCF。三个时长各含训练 seed 0、1、2。未重新训练、换权重或改预测设置。
+第 1・2 部で validation ADE が最小になった 18 個のチェックポイントを固定して評価しました。原モデルはフロー＋ConvLSTM＋LCF、最終案はフローなしの MobileNetV3-Small＋GRU＋LCF です。0.5／1.0／1.5 秒ごとに学習 seed 0、1、2 を評価しました。再学習やチェックポイント・設定の変更は行っていません。
 
-评价本地 commit `d0066a98e037382df7c14d53ed28019dd8ca856c`。沿用 FP32、外部 VAE 噪声 seed 0、batch 2，使用最后一个不足一批的窗口。同一时长的所有 checkpoint 对齐窗口顺序、标签和噪声哈希。RGB 在线采用与此前缓存相同的读取与缩放。
+評価時のローカルコミットは `d0066a98e037382df7c14d53ed28019dd8ca856c`。FP32、外部 VAE ノイズ seed 0、batch 2 とし、端数バッチも評価しました。同じ予測時間の全チェックポイントで、評価窓の順序・ラベル・ノイズのハッシュをそろえています。RGB は従来のキャッシュと同じ手順で読み込み、リサイズしています。
 
-配对差为最终方案减原模型。ADE、FDE 为负表示最终方案误差更小。置信区间来自 10,000 次按视频聚类 bootstrap，跨 seed 使用相同的重采样权重。三 seed 平均比较中，三个配对的差值等权。F1 和 Accuracy 的阳性阈值为严格大于 0.5，PR-AUC 使用 average precision。
+対応差は最終案 − 原モデルです。ADE・FDE の負の値は最終案の誤差が小さいことを示します。同じ動画の再標本化を全 seed に適用するクラスターブートストラップを 10,000 回行い、3 seed の対応差は等重みで平均しました。F1 と Accuracy の陽性判定は 0.5 超、PR-AUC は average precision です。
 
-共评价 18 个 checkpoint，非有限窗口累计 0 个。若有非有限输出，汇报总窗口数与可用窗口数，配对比较只使用两边共同有效的窗口。
+18 個のチェックポイントで非有限値が出た評価窓は 0 件でした。非有限値がある場合は総窓数と有効窓数を分け、対応比較には両モデルで有効な窓を使います。
 
-光流所需窗口帧去重后 3,556 张，补算 0 张，本次补算阶段用时 0.0 秒。沿用官方 RAFT-things、FP32、20 次迭代、960×540 RGBA、原有帧对和色轮。
+フローが必要な観測フレームは重複を除いて 3,556 枚で、追加計算は 0 枚（0.0 秒）でした。公式 RAFT-things、FP32、20 反復、960×540 RGBA とし、従来と同じフレームの組み合わせと色相環を使っています。
 
-## Validation 与 test 并列（3 seed 平均，单位 px）
+## Validation と test の比較（3 seed の平均、単位 px）
 
 ```text
  horizon_seconds          cell  validation_N  test_N  validation_ADE_mean  test_ADE_mean  validation_FDE_mean  test_FDE_mean
@@ -22,7 +22,7 @@
              1.5 noflow_mobile           531     337              41.0928        35.8878              99.9969        80.3839
 ```
 
-## Test 逐模型结果
+## チェックポイント別の test 結果
 
 ```text
  output          cell  seed   N  valid_N  best_epoch     ADE     FDE     F1  Accuracy  PR_AUC
@@ -46,7 +46,7 @@
      45 noflow_mobile     2 337      337          21 35.3489 80.1455 0.0000    0.7982  0.2177
 ```
 
-## Test 配对差（3 seed 平均，单位 px）
+## Test の対応差（3 seed の平均、単位 px）
 
 ```text
  horizon_seconds metric  N_paired   delta   low95  high95
@@ -58,7 +58,6 @@
              1.5    FDE       337 -1.2661 -5.5362  3.0090
 ```
 
-逐 seed 区间见 test_paired_bootstrap.csv，所有 validation 与 test 指标见两个 validation_test 表。test_windows.csv 保存逐窗口数据，checkpoint_manifest.json 保存锁定的权重哈希及验证集最佳轮次。
+seed ごとの対応差と区間は [test_paired_bootstrap.csv](test_paired_bootstrap.csv)、チェックポイント別の値は [validation_test_per_checkpoint.csv](validation_test_per_checkpoint.csv)、モデル別の集計は [validation_test_by_model.csv](validation_test_by_model.csv) を参照してください。評価窓ごとの値とチェックポイントの選択記録はローカルに保存しています。
 
-
-本目录发布汇总、图表及学习曲线。历史实验说明中的本机产物、原始数据、权重和逐窗口输出不随仓库分发。
+このディレクトリでは集計結果と図を公開しています。元データ、学習済み重み、評価窓ごとの出力、実行ログは各自の実行環境で管理してください。

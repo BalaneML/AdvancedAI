@@ -1,14 +1,14 @@
-# PTINet 提案 2 · 完整 JAAD 图像分支补充验证
+# 提案 2：JAAD 完全設定での画像分岐の追加検証
 
-汇报范围为 final，源码 commit `9dd612037bb30f725cc00c87b66ec015425471a5`，基于 `000729fbd74ee21ba5d05aa1f91532efb624dfaf`。只读取完整训练集和 validation。训练 FP32、batch 2、22 epoch、lr 0.001、关闭光流，按训练中最低 val ADE 保留 checkpoint。最终评价使用 eval 模式、FP32、固定外部 VAE 噪声 seed 0，保留最后一批。已有 checkpoint 沿用并校验 SHA256。配置、实际训练和评价耗时分别见 run_settings.json 和 summary.csv。
+`000729fbd74ee21ba5d05aa1f91532efb624dfaf` を基にしたローカルコミット `9dd612037bb30f725cc00c87b66ec015425471a5` の最終集計です。JAAD の全 train と validation を使い、FP32、batch 2、22 epoch、学習率 0.001、フローなしで学習しました。validation ADE が最小のチェックポイントを eval モード、FP32、外部 VAE ノイズ seed 0 で評価し、端数バッチも含めています。既存チェックポイントは SHA256 を確認して再利用しました。実際の学習・評価時間は [summary.csv](summary.csv) にあります。
 
-MobileNetV3-Small 使用 ImageNet 预训练后全量微调，接 GRU 及原有投影。整图使用 W240×H426、PIL bicubic；在 16 个观测帧内取最新或最旧 5 帧。训练复用 RGB uint8 缓存。preflight.json 列出缓存硬链接复用、新增数和各时长新旧输入逐像素校验。
+MobileNetV3-Small は ImageNet 事前学習済みの重みから全体を微調整し、GRU と既存の射影層に接続しました。全画面を PIL bicubic で W240×H426 にし、16 観測フレームの最初または最後の 5 枚を使いました。学習では RGB uint8 キャッシュを再利用し、各予測時間で元の読み込みとの画素単位の一致を確認しました。
 
-paired_bootstrap.csv 报告方法减对照，负 ADE/FDE 表示误差更小。每次 10,000 抽、整视频聚类、同一抽样权重用于同一对照的所有 seed，区间对应固定训练 seed 集合。每个 seed 和 seed 等权平均均列出。PR-AUC 按 average precision 计算，F1 与 Accuracy 阈值为严格大于 0.5。分场景使用既有标签规则，行人观测期首末中心距离 >5 px 记为移动，自车按多数帧动作分类。时长图使用各时长的完整 validation，三个时长的窗口数可能不同，图中改善等于配对差取负。0.5 秒跨时长图统一用 seed 0–2，第 B 部分单独给出 8 个 seed。1.0 和 1.5 秒未训练 ConvLSTM。
+[paired_bootstrap.csv](paired_bootstrap.csv) の差は候補 − 対照です。負の ADE・FDE は誤差の減少を示します。動画単位の 10,000 回の再標本化を seed 間で共通にし、各 seed と等重み平均を示しました。CI は固定した学習 seed に対する区間です。PR-AUC は average precision、F1 と Accuracy は 0.5 超で陽性にしました。歩行者は観測開始と終了の bbox 中心の距離が 5 px 超で移動とし、自車は観測中の多数フレームの動作ラベルで分類しました。予測時間別の図は各時間の全 validation を使い、改善量は対応差の符号を反転した値です。0.5 秒の予測時間比較は seed 0–2 を使い、B の 8 seed は別に集計しました。1.0 秒と 1.5 秒では ConvLSTM を学習していません。
 
-D 的 FP16 沿用半精度权重和输入、VAE 辅助损失归约及轨迹积分用 FP32。同一 checkpoint 和窗口共享同一组 FP32 噪声，另以 FP32 seed 1 测采样波动。完整流程从解码后的 RGB 和轨迹输入在内存中的时刻计，含缩放、转 tensor、GPU 同步传输及 forward，ImageNet 归一化在模型内并计入 forward。在线模式计入一个新帧、GRU 和缓存更新，旧四帧的已算特征在计时前准备。硬盘读取、PNG 解码和外部检测跟踪不计时。每档 50 次预热和 100 次同步计时，分开列 FP32 和 FP16。D 中间报告先评价已存在的第 1 组；A 的六个 MobileNet 模型的精度检查随训练补齐。
+D の FP16 は重みと入力を半精度にし、VAE 補助損失の集約と軌跡の積分は FP32 で実施しました。共通のチェックポイントと評価窓で同じ FP32 ノイズを使い、FP32 の評価 seed 1 でサンプリングによる差も確認しました。処理全体の計測は、メモリ上のデコード済み RGB と軌跡から、リサイズ、テンソル変換、同期 GPU 転送、forward までを含みます。ImageNet 正規化は forward に含まれます。オンライン設定では新しい 1 フレーム、GRU、キャッシュ更新を計測し、過去 4 フレームの特徴は事前に用意しました。ディスク読み込み、PNG のデコード、検出・追跡は計測範囲外です。各条件で 50 回ウォームアップし、100 回計測しました。D では最初に第 1 組を評価し、A の MobileNet 6 個は学習後に精度を確認しました。
 
-## 本阶段指标
+## 評価結果
 
 ```text
                                 ADE       FDE   F1  Accuracy  PR_AUC
@@ -27,7 +27,7 @@ output cell
        trajectory           40.6966  103.3689  0.0    0.6384  0.4099
 ```
 
-## 配对差与 95% 区间
+## 対応差と 95% 信頼区間
 
 ```text
 stage  output                cell           reference  seed_count metric   delta   low95  high95   N
@@ -59,7 +59,7 @@ stage  output                cell           reference  seed_count metric   delta
     A      15 convlstm_oldest_lcf      trajectory_lcf           3    FDE  1.1705  0.5308  2.0201 616
 ```
 
-## 完整流程时间（毫秒）
+## 処理全体の時間（ms）
 
 ```text
                mode  median_total_ms  P90_total_ms
@@ -70,7 +70,6 @@ mobile_fp32_5frames           29.508        33.639
          trajectory           10.319        11.080
 ```
 
-检查了 9 个 MobileNet checkpoint 的三个推论分支。各分支有 NaN 的窗口累计 0，有 Inf 的窗口累计 0。
+9 個の MobileNet チェックポイントについて、3 種類の推論条件を確認しました。いずれも NaN、Inf が出た窓は 0 件でした。
 
-
-本目录发布汇总、图表及学习曲线。历史实验说明中的本机产物、原始数据、权重和逐窗口输出不随仓库分发。
+このディレクトリでは集計結果と図を公開しています。元データ、学習済み重み、評価窓ごとの出力、実行ログは各自の実行環境で管理してください。

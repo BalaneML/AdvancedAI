@@ -1,16 +1,16 @@
-# JAAD 缩小设定 · 光流在不同预测时长的作用
+# JAAD の縮小設定における予測時間別のフローの効果
 
-目的：在 0.5 秒已有结果的基础上，检验预测扩展至 1.0 或 1.5 秒时，彩色光流是否带来更大的轨迹误差改善。每个时长内部用仅轨迹做配对对照。
+0.5 秒の結果を起点に、予測を 1.0 秒、1.5 秒へ延ばしたときにカラーフローで軌跡の誤差がどの程度減るか調べました。同じ予測時間内で、軌跡のみの条件と対応比較しています。
 
-代码：Step 11 基准 54b5fe3be3fd178931d678df6baa9ea7718ae33b；新实验本地 commit 00a91a54f7a59fb51eefa967842ffc0f42ee1e5d。新开关 jaad_horizon_study 默认关闭，正常训练路径保持原样。新 run 只改变输出长度；Step 11 的 0.5 秒三条件各三 seed 直接复用。
+Step 11 の `54b5fe3be3fd178931d678df6baa9ea7718ae33b` を基に、ローカルコミット `00a91a54f7a59fb51eefa967842ffc0f42ee1e5d` で実施しました。`jaad_horizon_study` は既定で無効です。新規 run は出力長のみ変更し、0.5 秒の各条件は Step 11 の 3 seed を再利用しました。
 
-设定：固定 61 个训练视频（25%）、input 16、stride 16、skip 1、W120×H213、22 epoch、batch 2、lr 0.001、workers 8、关闭 RGB 和 LCF。训练 seed 0/1/2，按训练中最低 val ADE 选 checkpoint。固定评价 seed 0。只读取 train/validation。
+固定した学習動画 61 本（25%）、input 16、stride 16、skip 1、W120×H213、22 epoch、batch 2、学習率 0.001、workers 8、RGB と LCF は無効。学習 seed 0、1、2 の各 run で validation ADE が最小のチェックポイントを選び、評価 seed 0 で評価しました。使用したのは train と validation です。
 
-预检：两个新时长合计需要 9,215 个不同的观测帧。每个 RAFT 缓存均完整并通过 RGBA PNG 校验，补算 0 帧。沿用 Step 11 的 RAFT-things / FP32 / 20 迭代，低分辨率矢量先换算回 W960×H540 后用同一色轮保存。训练和验证的窗口数分别为 353/616、327/571、297/531。
+追加した 2 つの予測時間で必要な観測フレームは計 9,215 枚でした。すべて RGBA PNG キャッシュで検証できたため追加計算は 0 枚です。RAFT-things、FP32、20 反復を引き継ぎ、低解像度ベクトルを W960×H540 に換算して共通の色相環で保存したフローを使いました。学習窓数／検証窓数は順に 353／616、327／571、297／531 です。
 
-ADE 和 FDE 为像素距离，F1 与 Accuracy 使用 max 每步横穿概率 > 0.5 的窗口预测，PR-AUC 使用 average precision。表中 ± 是三个训练 seed 的样本标准差。
+ADE と FDE は画素単位です。各窓の最大横断確率が 0.5 を超える場合に陽性とし、PR-AUC は average precision です。表の ± は 3 学習 seed の標本標準偏差です。
 
-| 时长 | 条件 | N | ADE | FDE | F1 | Accuracy | PR-AUC |
+| 予測時間 | 条件 | N | ADE | FDE | F1 | Accuracy | PR-AUC |
 |---:|---|---:|---:|---:|---:|---:|---:|
 | 0.5 s | raft426 | 616 | 12.6576 ± 0.0915 | 24.8970 ± 0.3425 | 0.0000 ± 0.0000 | 0.8831 ± 0.0000 | 0.1263 ± 0.0204 |
 | 0.5 s | raft960 | 616 | 12.9251 ± 0.1142 | 25.6824 ± 0.6129 | 0.0000 ± 0.0000 | 0.8831 ± 0.0000 | 0.1177 ± 0.0228 |
@@ -22,9 +22,9 @@ ADE 和 FDE 为像素距离，F1 与 Accuracy 使用 max 每步横穿概率 > 0.
 | 1.5 s | raft960 | 531 | 47.9246 ± 1.1230 | 121.0074 ± 3.2633 | 0.0000 ± 0.0000 | 0.6384 ± 0.0000 | 0.3934 ± 0.0342 |
 | 1.5 s | trajectory | 531 | 48.1000 ± 1.1305 | 120.6948 ± 1.8243 | 0.0000 ± 0.0000 | 0.6384 ± 0.0000 | 0.4338 ± 0.0143 |
 
-改善量 = 仅轨迹 − 带光流，正值更好。各 seed 在同一批窗口配对；3-seed 版本先逐窗口平均三个训练 seed 的差值，再按视频整群 bootstrap 10,000 次。CI 反映验证视频抽样不确定性，训练 seed 的不确定性由各点和 SD 呈现。
+改善量は軌跡のみ − フローありです。正の値はフローありの誤差が小さいことを示します。同じ窓で各 seed を対応させ、3 seed の差を窓ごとに平均した後に、動画単位で 10,000 回再標本化しました。CI は検証動画によるばらつき、学習 seed によるばらつきは各点と SD に表しています。
 
-| 时长 | 条件 | 平均 ADE 改善 [95% CI] | 平均 FDE 改善 [95% CI] |
+| 予測時間 | 条件 | 平均 ADE 改善量 [95% CI] | 平均 FDE 改善量 [95% CI] |
 |---:|---|---:|---:|
 | 0.5 s | raft426 | +0.3712 [+0.0949, +0.6692] | +0.9362 [+0.2707, +1.6489] |
 | 0.5 s | raft960 | +0.1037 [-0.1993, +0.3940] | +0.1507 [-0.5182, +0.7631] |
@@ -33,15 +33,15 @@ ADE 和 FDE 为像素距离，F1 与 Accuracy 使用 max 每步横穿概率 > 0.
 | 1.5 s | raft426 | -0.2467 [-1.5473, +1.2335] | -1.8426 [-4.8854, +1.6626] |
 | 1.5 s | raft960 | +0.1755 [-0.7787, +1.2952] | -0.3125 [-2.9493, +2.6647] |
 
-![三个预测时长的光流改善量](horizon_vs_flow_improvement.png)
+![予測時間別のフローによる改善量](horizon_vs_flow_improvement.png)
 
-跨时长敏感性分析：按 (video_id, dataset_id, start_frame) 对齐，三个时长共有 531 条观测窗口。paired_improvements.csv 同时列全窗口和共同窗口；horizon_effect_change.csv 仅用共同窗口估计相对 0.5 秒的改善增量。各时长模型的训练窗口仍按设定自然变化。
+予測時間間の比較では (video_id, dataset_id, start_frame) でそろえると 531 の観測窓が共通です。[paired_improvements.csv](paired_improvements.csv) は全窓と共通窓の結果、[horizon_effect_change.csv](horizon_effect_change.csv) は共通窓に限った 0.5 秒からの改善量の変化です。学習窓は各予測時間の設定に従います。
 
-runs.csv 给出逐 seed 指标、起止和实测耗时。新训练的 logged_epoch_seconds_sum 在 22 轮计时齐全时累计 epoch 计时，training_seconds 为从启动到完成的墙钟时间。epoch_validation.csv 含各新旧 run 的 22 轮训练内验证值及最佳轮次。训练内验证用既有 drop_last=True，最终评价包含全部窗口，因此 571 和 531 的最后一个窗口只计入最终评价。
+[runs.csv](runs.csv) に seed ごとの結果、開始・終了時刻、実測時間があります。`logged_epoch_seconds_sum` は 22 epoch 分の計測時間の合計、`training_seconds` は開始から終了までの経過時間です。[epoch_validation.csv](epoch_validation.csv) に各 epoch の validation と採用 epoch があります。学習中は `drop_last=True` のため 571 窓と 531 窓の最後の 1 窓は最終評価にのみ含めました。
 
-scene_ade.csv 含分场景 ADE/FDE 和 N；validation_windows.csv 含可复算的逐窗口 ADE/FDE、横穿标签和得分；run_settings.json 含完整训练设定。分享包中不包含训练日志。
+[scene_ade.csv](scene_ade.csv) に場面別 ADE・FDE と窓数を収録しています。
 
-| 时长 | 条件 | Seed | 训练墙钟分钟 |
+| 予測時間 | 条件 | Seed | 学習の経過時間（分） |
 |---:|---|---:|---:|
 | 1.0 s | trajectory | 0 | 4.96 |
 | 1.0 s | trajectory | 1 | 5.05 |
@@ -62,5 +62,4 @@ scene_ade.csv 含分场景 ADE/FDE 和 N；validation_windows.csv 含可复算�
 | 1.5 s | raft426 | 1 | 16.15 |
 | 1.5 s | raft426 | 2 | 16.39 |
 
-
-本目录发布汇总、图表及学习曲线。历史实验说明中的本机产物、原始数据、权重和逐窗口输出不随仓库分发。
+このディレクトリでは集計結果と図を公開しています。元データ、学習済み重み、評価窓ごとの出力、実行ログは各自の実行環境で管理してください。

@@ -8,7 +8,7 @@ JAAD の test では、0.5 秒の ADE・FDE と 1.0 秒の ADE が改善し、�
 
 引き継ぎは `exp/yan-mobilenet` から始めてください。実験コードと集計の初回公開版は `exp-yan-mobilenet-v1` タグで固定できます。
 
-Python 3.12、PyTorch 2.9.1。AMD 測定環境は ROCm 7.2.1 です。異なる GPU の時間は同一条件の速度比較に混ぜないでください。Python 環境は [環境構築手順](README.md#5-環境搭建) を参照してください。JAAD は提供元の条件に従って各自で取得します。データと学習済み重みは配布対象外です。既存の重みが手元にあれば評価から実行できます。
+Python 3.12、PyTorch 2.9.1。AMD 測定環境は ROCm 7.2.1 です。異なる GPU の時間は同一条件の速度比較に混ぜないでください。Python 環境は [環境構築手順](README.md#5-環境構築) を参照してください。JAAD は提供元の条件に従って各自で取得します。データと学習済み重みは配布対象外です。既存の重みが手元にあれば評価から実行できます。
 
 ```bash
 git clone --branch exp/yan-mobilenet https://github.com/BalaneML/AdvancedAI.git
