@@ -6,7 +6,7 @@ JAAD の test では、0.5 秒の ADE・FDE と 1.0 秒の ADE が改善し、�
 
 ## 学習と評価
 
-引き継ぎ時は `exp-yan-mobilenet-v1` タグで公開時の版を固定できます。
+引き継ぎは `exp/yan-mobilenet` から始めてください。実験コードと集計の初回公開版は `exp-yan-mobilenet-v1` タグで固定できます。
 
 Python 3.12、PyTorch 2.9.1。AMD 測定環境は ROCm 7.2.1 です。異なる GPU の時間は同一条件の速度比較に混ぜないでください。Python 環境は [環境構築手順](README.md#5-環境搭建) を参照してください。JAAD は提供元の条件に従って各自で取得します。データと学習済み重みは配布対象外です。既存の重みが手元にあれば評価から実行できます。
 
@@ -64,6 +64,27 @@ RX 9070 XT、batch 1、100 サンプル。単位は ms。モデル部分は前�
 
 [統一計測の CSV（初回処理を含む）](results/exp_yan_mobilenet/jaad_flow_image_2x2/latency_summary.csv)
 
+30 fps の時間予算は 33.3 ms/フレームです。最終案はモデルのみで中央値 18.41 ms、前処理込みで 34.03 ms（P90 37.43 ms）でした。計測はデコード済みのフレームから始め、リサイズ、正規化、GPU 転送を含みます。フローありの定常計測では過去 15 組のフローを保持し、新しい 1 組を RAFT で計算します。動画のデコード、歩行者検出・追跡、車載機での処理時間は計測範囲外です。
+
+## 0.5 秒の 2×2 比較から分かったこと
+
+JAAD validation、616 窓、LCF あり、学習 seed 0–2。ADE/FDE は平均 ± SD、単位は px。
+
+| 条件 | ADE | FDE |
+|---|---:|---:|
+| フローあり＋ConvLSTM | 11.82 ± 0.34 | 23.21 ± 0.70 |
+| フローなし＋ConvLSTM | 11.74 ± 0.43 | 23.15 ± 0.87 |
+| フローあり＋MobileNet | 11.70 ± 0.23 | 22.96 ± 0.56 |
+| フローなし＋MobileNet | 11.49 ± 0.30 | 22.27 ± 0.56 |
+
+フロー除去の ADE・FDE 差は両エンコーダで 95% CI が 0 をまたぎました。フローがない状態で MobileNet に置き換えると、FDE は −0.89 px［−1.64, −0.21］でした。4 条件の平均・SD と対応差は [集計 CSV](results/exp_yan_mobilenet/jaad_flow_image_2x2/mean_sd.csv) と [95% CI の CSV](results/exp_yan_mobilenet/jaad_flow_image_2x2/paired_bootstrap.csv) を参照してください。
+
+## 次の実験を検討する場合
+
+0.5 秒の validation で、正解ラベルを用いて停止時だけフローありの MobileNet の出力を選ぶと ADE は 11.53 px、常にフローを使わない場合は 11.49 px でした。停止は 7 動画・45 窓です。比較した切替条件では MobileNet の ADE は改善しませんでした。
+
+場面別の 95% CI、切替の計算、車載時の制約、車速入力と bbox 内フローの検証案は [状況判定と後続実験](results/exp_yan_mobilenet/realtime_scene_followup/README.md) にまとめています。
+
 ## 比較条件と注意点
 
 - JAAD のみ使用。公開コードに合わせた batch 2、22 epoch、学習率 0.001 で、論文記載の設定とは異なります。
@@ -88,6 +109,7 @@ RX 9070 XT、batch 1、100 サンプル。単位は ms。モデル部分は前�
 | [jaad_flow_image_2x2](results/exp_yan_mobilenet/jaad_flow_image_2x2/) | 0.5 秒の 2×2 比較と統一計測 | `3278a2d7` |
 | [jaad_flow_image_horizons](results/exp_yan_mobilenet/jaad_flow_image_horizons/) | 1.0／1.5 秒の比較 | `482a7705` |
 | [jaad_final_test](results/exp_yan_mobilenet/jaad_final_test/) | 18 チェックポイントの最終 test 評価 | `d0066a98` |
+| [realtime_scene_followup](results/exp_yan_mobilenet/realtime_scene_followup/) | 0.5 秒 validation の場面別再集計・切替試算・後続実験案 | 元データは `3278a2d7` |
 
 
 ## 引き継ぎ
