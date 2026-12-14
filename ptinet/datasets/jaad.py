@@ -31,7 +31,9 @@ class JAAD(torch.utils.data.Dataset):
                 image_resize=[240, 426],
                 train_video_fraction=1.0,
                 raw_flow=False, raw_flow_root=None, raw_flow_scale=None,
-                flow_png_root=None
+                flow_png_root=None,
+                image_study_frames=None, image_study_latest=False,
+                image_study_crop=0, image_study_cache=None
                 ):
         
         print('*'*30)
@@ -60,6 +62,10 @@ class JAAD(torch.utils.data.Dataset):
             self.raw_flow_root = Path(raw_flow_root)
             self.raw_flow_scale = raw_flow_scale
         self.image_resize = image_resize
+        self.image_study_frames = image_study_frames
+        self.image_study_latest = image_study_latest
+        self.image_study_crop = image_study_crop
+        self.image_study_cache = image_study_cache
         self.max_threads = 16
 
 
@@ -391,7 +397,22 @@ class JAAD(torch.utils.data.Dataset):
         if self.use_image ==True:   
               
             image_paths = [seq.imagefolderpath[frame] for frame in range(0,self.input,self.skip)]
-            images =self._read_images(image_paths)
+            if self.image_study_frames is None:
+                images = self._read_images(image_paths)
+            else:
+                from datasets.image_study import selected_indices, resize_image, preload_view
+                indices = selected_indices(self.input,self.skip,self.image_study_frames,self.image_study_latest)
+                def load_view(index):
+                    frame = seq.imagefolderpath[index]
+                    box = seq.bounding_box[index]
+                    if self.image_study_cache:
+                        array = preload_view(self.image_study_cache,frame,self.image_resize,self.image_study_crop,box)
+                        return transforms.functional.to_tensor(array)
+                    with Image.open(frame) as im:
+                        return transforms.functional.to_tensor(resize_image(
+                            im.convert('RGB'),self.image_resize,self.image_study_crop,box))
+                images = torch.stack([load_view(index) for index in indices])
+
             # optical =self._read_images_op(image_paths_optical)
             # images =self._read_images_cc(image_paths,seq.bounding_box)
             # optical =self._read_images_cc(image_paths_optical,seq.bounding_box)
