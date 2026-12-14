@@ -1,6 +1,8 @@
 import time
 import os
 import argparse
+import random
+from pathlib import Path
 
 import torch
 import torch.nn as nn
@@ -82,6 +84,10 @@ def parse_args():
     # training
     parser.add_argument('--device', type=str, default='cuda')
     parser.add_argument('--batch_size', type=int, default=4)
+    parser.add_argument('--raw_flow', type=str2bool, default=False)
+    parser.add_argument('--raw_flow_root', default=None)
+    parser.add_argument('--raw_flow_scale', type=float, default=None)
+    parser.add_argument('--resume_epochs', type=str2bool, default=False)
     parser.add_argument('--n_epochs', type=int, default=100)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--train_video_fraction', type=float, default=1.0)
@@ -162,7 +168,31 @@ def train(args, train, val):
     best_ade=float('inf')
     writer = SummaryWriter()
 
-    for epoch in range(args.n_epochs):
+    first_epoch = 0
+    best_file = None
+    resume_enabled = getattr(args, 'resume_epochs', False)
+    run_dir = Path(args.out_dir) / args.log_name
+    resume_path = run_dir / 'resume_epoch.pt'
+    if resume_enabled and distributed:
+        raise ValueError("Epoch resume supports single-device training")
+    if resume_enabled and resume_path.exists():
+        state = torch.load(resume_path, map_location='cpu', weights_only=False)
+        net.load_state_dict(state['model'])
+        optimizer.load_state_dict(state['optimizer'])
+        if args.lr_scheduler:
+            scheduler.load_state_dict(state['scheduler'])
+        first_epoch, data, best_ade, best_file = (
+            state['next_epoch'], state['history'], state['best_ade'], state['best_file'])
+        assert len(data) == first_epoch and (run_dir / best_file).is_file()
+        random.setstate(state['python_rng'])
+        np.random.set_state(state['numpy_rng'])
+        torch.set_rng_state(state['torch_rng'])
+        if DEV.type == 'cuda':
+            torch.cuda.set_rng_state(state['cuda_rng'], DEV)
+        del state
+        print('Resuming at epoch', first_epoch, flush=True)
+
+    for epoch in range(first_epoch, args.n_epochs):
         start = time.time()
         
         avg_epoch_train_s_loss = 0
@@ -356,6 +386,9 @@ def train(args, train, val):
         if args.lr_scheduler:
             scheduler.step(avg_epoch_train_t_loss)
 
+        previous_best_file = best_file
+        if resume_enabled and not np.isfinite(data[-1] + [avg_epoch_train_t_loss, v_loss]).all():
+            raise ValueError(f"Non-finite training or validation metric at epoch {epoch + 1}")
         if ade < best_ade:
             best_ade = ade
             file = '{}_{}'.format(str(args.lr), str(args.hidden_size)) 
@@ -364,14 +397,45 @@ def train(args, train, val):
             else:
                  modelname = 'model_best' + file + '.pkl'   
             #  print(modelname)
-            torch.save(net.state_dict(), os.path.join(args.out_dir, args.log_name, modelname))
-        
+            if resume_enabled:
+                best_file = f'best_epoch_{epoch + 1}.pkl'
+                best_temp = run_dir / 'best_epoch.partial'
+                torch.save(net.state_dict(), best_temp)
+                best_temp.replace(run_dir / best_file)
+            else:
+                torch.save(net.state_dict(), os.path.join(args.out_dir, args.log_name, modelname))
+
+        if resume_enabled:
+            state = {
+                'next_epoch': epoch + 1, 'history': data, 'best_ade': best_ade,
+                'best_file': best_file, 'model': net.state_dict(),
+                'optimizer': optimizer.state_dict(),
+                'scheduler': scheduler.state_dict() if args.lr_scheduler else None,
+                'python_rng': random.getstate(), 'numpy_rng': np.random.get_state(),
+                'torch_rng': torch.get_rng_state(),
+                'cuda_rng': torch.cuda.get_rng_state(DEV) if DEV.type == 'cuda' else None,
+            }
+            temp = resume_path.with_suffix('.partial')
+            torch.save(state, temp)
+            temp.replace(resume_path)
+            del state
+            if previous_best_file and previous_best_file != best_file:
+                (run_dir / previous_best_file).unlink(missing_ok=True)
+
         print('e:', epoch, 
              '| ade: %.4f'% ade, 
             '| fde: %.4f'% fde, '| aiou: %.4f'% aiou, '| fiou: %.4f'% fiou, '| state_acc: %.4f'% avg_acc,acc, 
             '| intention_acc: %.4f'% intent_acc,acc_int, '| f1_int: %.4f'%f1_int,f1_intt, '| f1_state: %.4f'% f1_state,f1_sc, '| pre: %.4f'% pre, '| recall_sc: %.4f'% recall_sc,'| pre_int: %.4f'% pre_int, '| recall_int: %.4f'% recall_int,
             )
    
+
+    if resume_enabled:
+        suffix = '_scheduler' if args.lr_scheduler else ''
+        best_name = run_dir / f'model_best{args.lr}_{args.hidden_size}{suffix}.pkl'
+        temp = run_dir / 'best_final.partial'
+        temp.unlink(missing_ok=True)
+        os.link(run_dir / best_file, temp)
+        temp.replace(best_name)
 
     df = pd.DataFrame(data, columns =['epoch', 'train_loss_s', 'val_loss_s', 'train_loss_c', 'val_loss_c',\
                 'ade', 'fde', 'aiou', 'fiou', 'intention_acc']) 
@@ -473,7 +537,9 @@ if __name__ == '__main__':
                 use_opticalflow=args.use_opticalflow,
                 **({'image_resize': [args.image_resize_width, args.image_resize_height],
                     'train_video_fraction': args.train_video_fraction}
-                   if args.dataset == 'jaad' else {})
+                   if args.dataset == 'jaad' else {}),
+                **({'raw_flow': True, 'raw_flow_root': args.raw_flow_root,
+                    'raw_flow_scale': args.raw_flow_scale} if args.raw_flow else {})
                 )
 
     os.makedirs(os.path.join(args.out_dir, args.log_name), exist_ok=True)

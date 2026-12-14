@@ -68,7 +68,8 @@ class PTINet(nn.Module):
 
         if args.use_opticalflow== True:
             self.resnet = models.resnet50(weights=ResNet50_Weights.DEFAULT)
-            self.resnet.conv1 = nn.Conv2d(4, 64, kernel_size=7, stride=2, padding=3, bias=False)
+            flow_channels = 2 if getattr(args, "raw_flow", False) else 4
+            self.resnet.conv1 = nn.Conv2d(flow_channels, 64, kernel_size=7, stride=2, padding=3, bias=False)
             self.resnet.fc = nn.Identity()
             self.op_encoder   = nn.LSTM(input_size=2048, hidden_size=args.hidden_size,num_layers=self.num_layers,batch_first=True)
 

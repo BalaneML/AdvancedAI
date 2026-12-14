@@ -3,7 +3,6 @@ import torchvision.transforms.functional as TF
 import pandas as pd
 from ast import literal_eval
 import glob
-from pathlib import Path
 import os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -11,6 +10,7 @@ import cv2
 import utils
 import copy
 import math
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from torchvision import transforms
 class JAAD(torch.utils.data.Dataset):
@@ -29,7 +29,8 @@ class JAAD(torch.utils.data.Dataset):
                 use_attribute=False,
                 use_opticalflow=False,
                 image_resize=[240, 426],
-                train_video_fraction=1.0
+                train_video_fraction=1.0,
+                raw_flow=False, raw_flow_root=None, raw_flow_scale=None
                 ):
         
         print('*'*30)
@@ -50,6 +51,12 @@ class JAAD(torch.utils.data.Dataset):
         self.use_image = use_images
         self.use_attribute=use_attribute
         self.use_opticalflow=use_opticalflow
+        self.raw_flow = raw_flow
+        if raw_flow:
+            if not use_opticalflow or not raw_flow_root or raw_flow_scale is None or not np.isfinite(raw_flow_scale) or raw_flow_scale <= 0:
+                raise ValueError("Raw flow requires optical flow, a cache path and a positive global scale")
+            self.raw_flow_root = Path(raw_flow_root)
+            self.raw_flow_scale = raw_flow_scale
         self.image_resize = image_resize
         self.max_threads = 16
 
@@ -162,11 +169,10 @@ class JAAD(torch.utils.data.Dataset):
             df = pd.DataFrame()
             new_index=0
             source_files = glob.glob(os.path.join(data_dir, dtype, '*'))
-            # Preserve the measured sample order across filesystems; do not alter the split.
-            order_path=Path(__file__).resolve().parents[1]/'splits'/('jaad_'+dtype+'_loading_order.txt')
-            if dtype in ('train','val') and order_path.exists():
-                order={v:i for i,v in enumerate(order_path.read_text().splitlines())}
-                source_files=sorted(source_files,key=lambda p:order[Path(p).stem])
+            order_path = Path(__file__).resolve().parents[1] / 'splits' / f'jaad_{dtype}_loading_order.txt'
+            if dtype in ('train', 'val', 'test') and order_path.exists():
+                order = {name: i for i, name in enumerate(order_path.read_text().splitlines())}
+                source_files = sorted(source_files, key=lambda name: order[Path(name).stem])
             if dtype == 'train' and train_video_fraction < 1:
                 source_files = sorted(source_files)[:math.ceil(len(source_files) * train_video_fraction)]
             self.source_files = list(source_files)
@@ -305,6 +311,24 @@ class JAAD(torch.utils.data.Dataset):
         return image_op
     
 
+    def _load_raw_flow(self, image_path):
+        frame = Path(image_path)
+        path = self.raw_flow_root / frame.parent.name / (frame.stem + '.npy')
+        flow = np.load(path, allow_pickle=False)
+        if flow.shape != (426, 240, 2) or flow.dtype != np.float16:
+            raise ValueError(f"Unexpected flow shape or dtype: {path}")
+        width, height = self.image_resize
+        if (width, height) != (240, 426):
+            flow = np.stack([
+                np.asarray(Image.fromarray(flow[:, :, axis].astype(np.float32)).resize(
+                    (width, height), Image.Resampling.BICUBIC)) * ratio
+                for axis, ratio in enumerate((width / 240, height / 426))
+            ], axis=-1)
+        values = flow.astype(np.float32) / self.raw_flow_scale
+        if not np.isfinite(values).all():
+            raise ValueError(f"Non-finite raw flow: {path}")
+        return torch.from_numpy(values).permute(2, 0, 1)
+
     def _read_images_cc(self,image_paths,bbox):
         with ThreadPoolExecutor(max_workers=self.max_threads) as executor:
             images_list = list(executor.map(self._load_image_CC, image_paths,bbox))
@@ -386,7 +410,11 @@ class JAAD(torch.utils.data.Dataset):
             image_paths_optical= []
             for ul in op_path:
                 image_paths_optical.append(ul.replace('images', 'opticalflow'))
-            optical =self._read_images_op(image_paths_optical)
+            if self.raw_flow:
+                with ThreadPoolExecutor(max_workers=self.max_threads) as executor:
+                    optical = torch.stack(list(executor.map(self._load_raw_flow, image_paths)))
+            else:
+                optical = self._read_images_op(image_paths_optical)
 
         else:
             optical=torch.empty(1,1)
