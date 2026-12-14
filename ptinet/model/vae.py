@@ -133,6 +133,10 @@ class LSTMVAE(nn.Module):
         log_var = args[3]
 
         kld_weight = 0.00025  # Account for the minibatch samples from the dataset
+        # FP16 forward is opt-in. Keep auxiliary losses in FP32 so squaring
+        # normal JAAD pixel coordinates cannot overflow half precision.
+        if input.dtype == torch.float16:
+            recons, input, mu, log_var = (tensor.float() for tensor in (recons, input, mu, log_var))
         recons_loss = F.mse_loss(recons, input)
 
         kld_loss = torch.mean(
