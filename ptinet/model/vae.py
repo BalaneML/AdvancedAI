@@ -85,7 +85,13 @@ class LSTMVAE(nn.Module):
 
     def reparametize(self, mu, logvar):
         std = torch.exp(0.5 * logvar)
-        noise = torch.randn_like(std).to(self.device)
+        external_noise = getattr(self, 'paired_eval_noise', None)
+        if external_noise is None:
+            noise = torch.randn_like(std).to(self.device)
+        else:
+            if self.training or external_noise.shape != std.shape or external_noise.dtype != torch.float32:
+                raise ValueError("Paired VAE noise must match eval latent shape and be FP32")
+            noise = external_noise.to(device=std.device, dtype=std.dtype)
 
         z = mu + noise * std
         return z
