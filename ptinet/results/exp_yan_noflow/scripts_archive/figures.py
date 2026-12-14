@@ -11,6 +11,7 @@ def main():
  import numpy as np,pandas as pd
  c.plot_setup();import matplotlib.pyplot as plt
  out=c.OUT/'step9_figures';out.mkdir(exist_ok=True)
+ for source,name in [('step2_timing/model_latency.png','01_model_latency.png'),('step2_timing/end_to_end_latency.png','02_end_to_end_latency.png'),('step2_timing/all_variants.png','03_all_latency.png')]:
   p=c.OUT/source
   if p.exists():shutil.copy2(p,out/name)
  tables=[];time_path=c.OUT/'step2_timing/summary.csv';timing=pd.read_csv(time_path) if time_path.exists() else None
@@ -30,7 +31,6 @@ def main():
    fig,ax=plt.subplots(figsize=(7,4.5));values=jaad[metric].to_numpy();bars=ax.bar(['Baseline（D1）','光フローなし'],values,color=['#2878a5','#d77524'])
    for bar,v in zip(bars,values):ax.text(bar.get_x()+bar.get_width()/2,v+max(values)*.02,f'{v:.3f}',ha='center')
    ax.set(ylabel=metric+' [pixel]',title='JAAD完全設定・validation',ylim=(0,max(values)*1.2));fig.tight_layout();fig.savefig(out/f'JAAD_{metric}.png',dpi=180);plt.close(fig)
- else:
  if tables:pd.DataFrame(tables).to_csv(out/'精度比較.csv',index=False,encoding='utf-8-sig')
  for step in ['step3_masking','step4_jaad_noflow']:
   p=c.OUT/step/'groups.csv'

@@ -68,7 +68,11 @@ def main():
  import xml.etree.ElementTree as ET
  assert torch.cuda.is_available(),'GPU required for official RAFT';torch.set_num_threads(4);cv2.setNumThreads(1)
  requested=set()
- for split in ['train','val']:
+ import argparse
+ parser=argparse.ArgumentParser()
+ parser.add_argument('--include-test',action='store_true')
+ args=parser.parse_args()
+ for split in (['train','val','test'] if args.include_test else ['train','val']):
   for path in sorted((DATA/'PN_ego'/split).glob('*.csv')):requested.update(pd.read_csv(path,usecols=['imagefolderpath']).imagefolderpath)
  assert requested,'Prepare annotation CSVs first'
  tasks=[];counts={}

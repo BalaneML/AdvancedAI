@@ -53,10 +53,16 @@ def main():
     started = time.time()
     records = []
     ids=sorted(set((ROOT/'splits/jaad_train_videos.txt').read_text().splitlines()+(ROOT/'splits/jaad_val_videos.txt').read_text().splitlines()))
-    videos=[DATA/'JAAD_clips'/(name+'.mp4') for name in ids]
-    assert len(videos)==311 and all(p.exists() for p in videos)
     import argparse
-    parser=argparse.ArgumentParser();parser.add_argument('--workers',type=int,default=8);workers=parser.parse_args().workers
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--workers', type=int, default=8)
+    parser.add_argument('--include-test', action='store_true')
+    args = parser.parse_args()
+    workers = args.workers
+    if args.include_test:
+        ids = sorted(set(ids) | set((ROOT/'splits/jaad_test_videos.txt').read_text().splitlines()))
+    videos=[DATA/'JAAD_clips'/(name+'.mp4') for name in ids]
+    assert all(p.exists() for p in videos)
     (ROOT/'runs/data_preparation').mkdir(parents=True,exist_ok=True)
     print(f'Extracting with {workers} video workers, one decoder thread per worker; original PNG encoding unchanged.', flush=True)
     with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -68,7 +74,7 @@ def main():
             temporary.write_text(json.dumps(records,indent=2))
             temporary.replace(ROOT/'runs/data_preparation/frame_progress.json')
             frames=sum(r['frames'] for r in records)
-            print(f'PROGRESS videos={len(records)}/311 frames={frames} elapsed={time.time()-started:.1f}s fps={frames/(time.time()-started):.2f}',flush=True)
+            print(f'PROGRESS videos={len(records)}/{len(videos)} frames={frames} elapsed={time.time()-started:.1f}s fps={frames/(time.time()-started):.2f}',flush=True)
     summary = {'videos': len(records), 'frames': sum(r['frames'] for r in records),
                'seconds': time.time() - started, 'png_bytes': sum(r['png_bytes'] for r in records),
                'workers': workers, 'decoder_threads_per_worker': 1}
