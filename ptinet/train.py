@@ -88,6 +88,7 @@ def parse_args():
     parser.add_argument('--raw_flow_root', default=None)
     parser.add_argument('--raw_flow_scale', type=float, default=None)
     parser.add_argument('--resume_epochs', type=str2bool, default=False)
+    parser.add_argument('--jaad_horizon_study', type=str2bool, default=False)
     parser.add_argument('--n_epochs', type=int, default=100)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--train_video_fraction', type=float, default=1.0)
@@ -122,6 +123,10 @@ def parse_args():
 
 
 def train(args, train, val):
+    if getattr(args, 'jaad_horizon_study', False):
+        if (args.dataset != 'jaad' or args.output not in (30, 45) or
+                not args.skip_test or not args.resume_epochs):
+            raise ValueError("JAAD horizon study requires output 30 or 45, validation only, and epoch resume")
     print('='*100)
     print('Training ...')
     print('Learning rate: ' + str(args.lr))
