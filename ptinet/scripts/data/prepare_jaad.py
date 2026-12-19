@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--phase',choices=['all','download','frames','annotations','flow'],default='all');p.add_argument('--workers',type=int,default=8);args=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--phase',choices=['all','download','frames','annotations','flow'],default='all');p.add_argument('--workers',type=int,default=8);p.add_argument('--include-test',action='store_true');args=p.parse_args()
  data=ROOT/'data/JAAD';downloads=ROOT/'downloads';downloads.mkdir(exist_ok=True);(ROOT/'third_party').mkdir(exist_ok=True)
  refs=json.loads((ROOT/'configs/source_versions.json').read_text())
  if args.phase in ['all','download']:
@@ -25,7 +25,8 @@ def main():
    assert z.testzip() is None
    for member in z.infolist():
     assert (ROOT/'third_party/RAFT'/member.filename).resolve().is_relative_to((ROOT/'third_party/RAFT').resolve());z.extract(member,ROOT/'third_party/RAFT')
- if args.phase in ['all','frames']:subprocess.run([sys.executable,str(ROOT/'scripts/data/extract_frames.py'),'--workers',str(args.workers)],check=True)
- if args.phase in ['all','annotations']:subprocess.run([sys.executable,str(ROOT/'preprocess/jaad_preprocessor.py'),'--data_path',str(data.resolve())],check=True)
- if args.phase in ['all','flow']:subprocess.run([sys.executable,str(ROOT/'scripts/data/raft_flow.py')],check=True)
+ test_args=['--include-test'] if args.include_test else []
+ if args.phase in ['all','frames']:subprocess.run([sys.executable,str(ROOT/'scripts/data/extract_frames.py'),'--workers',str(args.workers),*test_args],check=True)
+ if args.phase in ['all','annotations']:subprocess.run([sys.executable,str(ROOT/'preprocess/jaad_preprocessor.py'),'--data_path',str(data.resolve()),*test_args],check=True)
+ if args.phase in ['all','flow']:subprocess.run([sys.executable,str(ROOT/'scripts/data/raft_flow.py'),*test_args],check=True)
 if __name__=='__main__':main()
