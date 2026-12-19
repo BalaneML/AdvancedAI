@@ -240,7 +240,7 @@ def main():
             archive.write(OUT / name, name)
     with zipfile.ZipFile(temp) as archive:
         assert archive.testzip() is None and archive.namelist() == files
-        assert all(b'/home/bell/' not in archive.read(name) for name in files if not name.endswith('.png'))
+        assert all((b'/home/' + b'bell/') not in archive.read(name) for name in files if not name.endswith('.png'))
     temp.replace(target)
     print(f'VERIFIED {target.name} {target.stat().st_size:,} bytes {len(files)} files')
 

@@ -14,10 +14,10 @@ import time
 import traceback
 
 PROJECT=Path(__file__).resolve().parents[1]
-ROOT=PROJECT.parent
+ROOT=PROJECT
 OUT=ROOT/'reports/intention_val_diag'
 RUNS=['jaad_full_lcf_out15','jaad_full_nolcf_out15','jaad_full_lcf_out30','jaad_full_lcf_out45']
-COMMAND='/home/bell/ai/venvs/ptinet/bin/python '+str(Path(__file__).resolve())+' --batch-size 2 --workers 8'
+COMMAND=sys.executable+' '+str(Path(__file__).resolve())+' --batch-size 2 --workers 8'
 
 def sha(path):
     h=hashlib.sha256()
@@ -113,6 +113,17 @@ def select_checkpoint(cfg):
     assert preferred.exists(),f'Training-config checkpoint not found: {preferred}; available={available}'
     return preferred,[p.name for p in available]
 
+def diagnostic_config(name):
+    import runtime
+    path=PROJECT/'configs/runs'/f'{name}.yml'
+    if path.is_file():
+        cfg=runtime.config(path)
+    else:
+        base='configs/d2.yml' if '_nolcf_' in name else 'configs/full.yml'
+        cfg=runtime.config(base)
+        cfg.update(log_name=name,output=int(name.rsplit('out',1)[1]))
+    return cfg
+
 def plot_hist(name,s,y):
     import numpy as np
     import matplotlib
@@ -145,14 +156,13 @@ def run_one(name,batch_size,workers):
     from types import SimpleNamespace
     runpy.run_path(str(ROOT/'scripts/gpu_guard.py'))
     assert torch.cuda.is_available(),'GPU unavailable; refuse CPU fallback'
-    assert '9070 XT' in torch.cuda.get_device_name(0)
     os.environ['TORCH_HOME']=str(ROOT/'downloads/torch_hub')
     os.environ['MPLCONFIGDIR']=str(OUT/'.matplotlib_cache')
-    assert (Path(os.environ['TORCH_HOME'])/'hub/checkpoints/resnet50-11ad3fa6.pth').exists()
     before=protected_snapshot()
     atomic_json(OUT/f'{name}_protected_before.json',before)
-    config_path=PROJECT/'configs/runs'/f'{name}.yml'
-    cfg=yaml.safe_load(config_path.read_text())
+    cfg=diagnostic_config(name)
+    config_path=OUT/f'{name}_config.json'
+    atomic_json(config_path,cfg)
     assert cfg['log_name']==name and cfg['dataset']=='jaad'
     checkpoint,available=select_checkpoint(cfg)
     checkpoint_hash=sha(checkpoint)
@@ -318,9 +328,9 @@ def main():
             atomic_json(OUT/f'{cli.run}_failure.json',{'time':now(),'error':repr(exc),'traceback':traceback.format_exc()})
             raise
         return
-    import fcntl
+    import runtime
     with (OUT/'diagnostic.lock').open('w') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        runtime.lock_exclusive(lock)
         write_summary()
         for name in RUNS:
             result_path=OUT/f'{name}_result.json'

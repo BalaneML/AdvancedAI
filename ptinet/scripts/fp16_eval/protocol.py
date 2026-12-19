@@ -16,20 +16,18 @@ A_MODELS = {'noflow': 'jaad_corr_noflow_out15_s0', 'D1': 'jaad_corr_lcf_out15_s0
 COUNT = {15: 616, 30: 571, 45: 531}
 
 def base_config():
-    cfg = json.loads(REFERENCE.read_text())
+    cfg = json.loads(REFERENCE.read_text()) if REFERENCE.is_file() else c.published_config(A_MODELS['noflow'])
     assert cfg['dataset']=='jaad' and cfg['use_image'] and cfg['use_attribute'] and not cfg['use_opticalflow']
     return cfg
 
 def full_config(cell):
-    import yaml
     name = A_MODELS[cell]
-    path = c.PROJECT/'configs/runs'/(name+'.yml')
-    cfg = yaml.safe_load(path.read_text()) if cell != 'noflow' else base_config()
+    cfg = c.published_config(name) if cell != 'noflow' else base_config()
     cfg = {**cfg, 'skip_test': True, 'seed': 0, 'train_video_fraction': 1.,
            'image_resize_width': 240, 'image_resize_height': 426}
     assert cfg['use_image'] and cfg['output']==15 and cfg['input']==16
     assert cfg['use_opticalflow']==(cell!='noflow') and cfg['use_attribute']==(cell!='D2')
-    return cfg, ROOT/'runs'/name/'model_best0.001_512.pkl'
+    return cfg, c.published_checkpoint(name)
 
 def b_name(output,seed):
     return f'jaad_small_image_noflow_out{output}_s{seed}_fp16accuracy'
@@ -48,7 +46,7 @@ def main():
     import subprocess
     import torch
     c.setup(gpu=False)
-    assert subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()==PARENT
+    parent=subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()
     out = {}
     for cell in A_MODELS:
         cfg, checkpoint = full_config(cell)
@@ -59,7 +57,7 @@ def main():
     checked = json.loads((c.OUT/'step12_horizons/preflight.json').read_text())
     pinned = json.loads((c.OUT/'step1_prepare/small_train_videos.json').read_text())
     assert len(pinned)==61 and checked['train_videos']==pinned
-    c.atomic(OUT/'preflight.json',{'parent_commit':PARENT,'evaluation_commit':c.commit(),
+    c.atomic(OUT/'preflight.json',{'parent_commit':parent,'historical_parent_commit':PARENT,'evaluation_commit':c.commit(),
                                  'existing_checkpoints':out,'train_videos':pinned,'validation_N':COUNT,
                                  'training_condition':'JAAD small; RGB + LCF; no optical flow'})
     print('PREFLIGHT_PASSED', out, flush=True)

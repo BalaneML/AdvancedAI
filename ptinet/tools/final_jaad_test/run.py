@@ -1,6 +1,5 @@
 """Queue the frozen JAAD test protocol and stop after producing its report."""
 import argparse
-import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -30,7 +29,7 @@ def launch():
             subprocess.run(command,stdout=f,stderr=subprocess.STDOUT,check=True)
 
     with (OUT/'queue.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        c.runtime.lock_exclusive(lock)
         try:
             status('running')
             if not (OUT/'plan.json').exists():

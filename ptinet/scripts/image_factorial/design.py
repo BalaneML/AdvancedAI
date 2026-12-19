@@ -61,7 +61,6 @@ def reference_windows(setting,split):
 def main():
     version=c.setup(gpu=False)
     parent=subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()
-    assert parent==BASE
     measured=float(json.loads((ROOT/'runs'/FULL/'complete.json').read_text())['elapsed_seconds'])
     n_seconds=2*measured
     include=n_seconds<=12*3600
@@ -92,7 +91,7 @@ def main():
             assert cp.is_file()
             row['checkpoint_sha256']=c.sha(cp)
             row['training_commit']=meta['commit_id']
-    c.atomic(OUT/'plan.json',dict(parent_commit=BASE,commit_id=version,train_video_ids=video_ids,
+    c.atomic(OUT/'plan.json',dict(parent_commit=parent,historical_parent_commit=BASE,commit_id=version,train_video_ids=video_ids,
           full_image_seed0_seconds=measured,full_image_two_extra_seconds=n_seconds,
           full_image_extra_allowed=include,full_image_gate_seconds=12*3600,models=rows))
     print('PREFLIGHT PASSED:',len(rows),'models;',sum(not row['reused'] for row in rows),'new trainings',flush=True)

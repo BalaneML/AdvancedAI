@@ -30,10 +30,8 @@ def setup(gpu=False):
     torch.set_num_threads(1)
     if gpu:
         runpy.run_path(str(ROOT/'scripts/gpu_guard.py'))
-        assert torch.cuda.is_available() and '9070 XT' in torch.cuda.get_device_name(0)
+        assert torch.cuda.is_available(),'GPU unavailable'
     version=c.commit()
-    parent=subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()
-    assert parent==PARENT
     return version
 
 
@@ -50,6 +48,7 @@ def data(record,metadata=False):
 def preflight():
     import pandas as pd
     version=setup()
+    parent=subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()
     reference=VALIDATION/'part2'
     assert read(VALIDATION/'status.json')['state']=='complete'
     settings=read(reference/'run_settings.json')
@@ -98,9 +97,9 @@ def preflight():
     with ThreadPoolExecutor(max_workers=8) as pool:
         states=dict(zip(paths,pool.map(flow_state,paths)))
     settings=read(ROOT/'logs/flow_settings.json')
-    raft_sha=c.sha(ROOT/'RAFT/models/raft-things.pth')
+    raft_sha=c.sha(ROOT/'third_party/RAFT/models/raft-things.pth')
     assert raft_sha==read(PART1/'latency_protocol.json')['raft_checkpoint_sha256']
-    prepared=dict(commit=version,parent=PARENT,records=records,windows=window,
+    prepared=dict(commit=version,parent=parent,historical_parent=PARENT,records=records,windows=window,
                   flow=dict(required_unique=len(paths),by_output={o:dict(required=len(ps),
                        missing=sum(states[x]=='missing' for x in ps),invalid=sum(states[x]=='invalid' for x in ps))
                        for o,ps in required.items()},
@@ -132,7 +131,7 @@ def fill_cache():
         sys.path.insert(0,str(ROOT/'scripts'))
         import compute_flow as raft
         assert raft.SETTINGS==flow['settings']
-        assert c.sha(ROOT/'RAFT/models/raft-things.pth')==flow['raft_checkpoint_sha256']
+        assert c.sha(ROOT/'third_party/RAFT/models/raft-things.pth')==flow['raft_checkpoint_sha256']
         raft.cv2.setNumThreads(1)
         sizes={}
         for key in pending:

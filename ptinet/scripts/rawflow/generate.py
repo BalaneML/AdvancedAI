@@ -75,7 +75,7 @@ def main():
     all_frames = sorted(set(train) | set(val))
     assert (len(train), len(val), len(all_frames)) == (3803, 6023, 9826)
     scope = {'settings': raft.SETTINGS, 'weights_sha256': __import__('hashlib').file_digest(
-        (ROOT / 'RAFT/models/raft-things.pth').open('rb'), 'sha256').hexdigest(),
+        (ROOT / 'third_party/RAFT/models/raft-things.pth').open('rb'), 'sha256').hexdigest(),
         'train': [str(p.relative_to(raft.DATA)) for p in train],
         'val': [str(p.relative_to(raft.DATA)) for p in val],
         'stored_wh': [240, 426], 'resize': 'Pillow bicubic, x/y scaling', 'dtype': 'float16'}

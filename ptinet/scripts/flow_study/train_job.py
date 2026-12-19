@@ -27,11 +27,6 @@ def main():
    root_status=c.OUT/'status.json'
    if root_status.exists():
     global_status=json.loads(root_status.read_text());global_status.update(updated_at=c.now(),active_training={'run':config['log_name'],'epochs_completed':len(epochs),'epochs_total':config['n_epochs'],'recent_epoch_seconds_median':reference,'estimated_training_finish_unix':estimate});c.atomic(root_status,global_status)
-   handover=c.ROOT/'HANDOVER.md';text=handover.read_text();marker='- 训练进度（自动更新）：'
-   line=f"{marker}{config['log_name']} {len(epochs)}/{config['n_epochs']} epoch，更新{c.now()}，预计训练结束UNIX={estimate:.0f}。"
-   if marker in text:text='\n'.join(line if x.startswith(marker) else x for x in text.split('\n'))
-   elif '<!-- FLOW_STUDY_END -->' in text:text=text.replace('<!-- FLOW_STUDY_END -->',line+'\n<!-- FLOW_STUDY_END -->')
-   handover.write_text(text)
    original_print('FLOW_EPOCH',json.dumps(entry),flush=True)
  builtins.print=observed
  try:

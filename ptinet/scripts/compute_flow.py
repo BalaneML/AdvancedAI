@@ -17,7 +17,7 @@ import pandas as pd
 from PIL import Image
 import torch
 
-ROOT=Path('/home/bell/ai/ptinet')
+ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/'data/JAAD'
 SETTINGS={'resize':[960,540],'png_size':[960,540],'channels':'RGBA','alpha':255,
           'iters':20,'mixed_precision':False,'alternate_corr':False,
@@ -25,13 +25,15 @@ SETTINGS={'resize':[960,540],'png_size':[960,540],'channels':'RGBA','alpha':255,
           'png_compress_level':3,'method':'official RAFT-things; t->t+1, last=(t-1,t)'}
 
 def atomic_json(path,data):
+    path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_name(f'.{path.name}.{os.getpid()}.tmp')
     tmp.write_text(json.dumps(data,indent=2))
     tmp.replace(path)
 
-def make_tasks(csv_root):
+def make_tasks(csv_root,include_test=False):
     requested=set()
     for csv in sorted(csv_root.glob('*/*.csv')):
+        if csv.parent.name=='test' and not include_test:continue
         requested.update(pd.read_csv(csv,usecols=['imagefolderpath'])['imagefolderpath'])
     counts={}
     tasks=[]
@@ -68,12 +70,12 @@ def load_frame(path):
 def load_pair(task): return load_frame(task[0]),load_frame(task[1])
 
 def load_model():
-    sys.path.insert(0,str(ROOT/'RAFT/core'))
+    sys.path.insert(0,str(ROOT/'third_party/RAFT/core'))
     from raft import RAFT
     from utils.utils import InputPadder
     from utils import flow_viz
     model=RAFT(argparse.Namespace(small=False,mixed_precision=False,alternate_corr=False,dropout=0))
-    weights=torch.load(ROOT/'RAFT/models/raft-things.pth',map_location='cpu',weights_only=True)
+    weights=torch.load(ROOT/'third_party/RAFT/models/raft-things.pth',map_location='cpu',weights_only=True)
     model.load_state_dict({k.removeprefix('module.'):v for k,v in weights.items()},strict=True)
     model.to('cuda').eval()
     def infer(pair):
@@ -120,12 +122,12 @@ def calculate(tasks,infer,flow_viz,label):
 def benchmark(full_tasks,digest,infer,flow_viz):
     pending=[t for t in full_tasks if not complete(t[2])]
     n=min(200,len(pending))
-    assert n==200,'Need 200 new frames for requested benchmark'
-    selected=[pending[round(i*(len(pending)-1)/(n-1))] for i in range(n)]
+    if not n:raise ValueError('All requested flow frames are already cached')
+    selected=[pending[round(i*(len(pending)-1)/max(1,n-1))] for i in range(n)]
     warmup_start=time.monotonic()
     infer(load_pair(selected[0]))
     warmup=time.monotonic()-warmup_start
-    print(f'FLOW warmup complete {warmup:.2f}s; timing 200 real frames including parallel reads and completed PNG writes.',flush=True)
+    print(f'FLOW warmup complete {warmup:.2f}s; timing {n} real frames including parallel reads and completed PNG writes.',flush=True)
     torch.cuda.reset_peak_memory_stats()
     seconds=calculate(selected,infer,flow_viz,'benchmark200')
     assert all(complete(t[2]) for t in selected)
@@ -134,7 +136,7 @@ def benchmark(full_tasks,digest,infer,flow_viz):
             'total_requested_frames':len(full_tasks),'estimated_total_hours':(warmup+seconds/n*len(full_tasks))/3600,
             'estimated_remaining_hours':seconds/n*(len(full_tasks)-n)/3600,
             'settings':SETTINGS,'full_task_sha256':digest,
-            'sample_strategy':'200 evenly spaced pending targets across sorted full manifest',
+            'sample_strategy':f'{n} evenly spaced pending targets across sorted full manifest',
             'sample_targets':[str(t[2]) for t in selected],
             'allocated_peak_bytes':torch.cuda.max_memory_allocated(),
             'timing_scope':'read/resize + GPU inference + flow_viz + fully drained PNG writes; one initial warmup separately recorded'}
@@ -146,40 +148,34 @@ def benchmark(full_tasks,digest,infer,flow_viz):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--phase',choices=['benchmark','auto'],default='auto')
+    parser.add_argument('--csv-root',type=Path,default=DATA/'PN_ego',help='Prepared JAAD annotation directory for active computation')
+    parser.add_argument('--include-test',action='store_true')
     cli=parser.parse_args()
     runpy.run_path(str(ROOT/'scripts/gpu_guard.py'))
     assert torch.cuda.is_available(),'No CPU fallback'
     cv2.setNumThreads(1)
     torch.set_num_threads(4)
+    (ROOT/'logs').mkdir(parents=True,exist_ok=True)
     settings_path=ROOT/'logs/flow_settings.json'
     if settings_path.exists(): assert json.loads(settings_path.read_text())==SETTINGS,'Flow settings changed; archive incompatible outputs first'
     atomic_json(settings_path,SETTINGS)
-    full_tasks,digest=make_tasks(DATA/'PN_ego')
-    assert len(full_tasks)==67731,len(full_tasks)
+    full_tasks,digest=make_tasks(DATA/'PN_ego',cli.include_test)
+    if not full_tasks:raise ValueError('Prepare JAAD annotations first')
     print('FLOW_MANIFEST',json.dumps({'full_requested_frames':len(full_tasks),'settings':SETTINGS}),flush=True)
     prior=ROOT/'logs/flow_benchmark_960x540_200.json'
     record=json.loads(prior.read_text()) if prior.exists() else None
     if record: assert record['full_task_sha256']==digest and record['settings']==SETTINGS
     infer=flow_viz=None
     if not record:
-        infer,flow_viz=load_model()
-        record=benchmark(full_tasks,digest,infer,flow_viz)
+        if any(not complete(t[2]) for t in full_tasks):
+            infer,flow_viz=load_model()
+            record=benchmark(full_tasks,digest,infer,flow_viz)
     if cli.phase=='benchmark': return
-    from select_flow_data import select_data_root
-    csv_root=select_data_root(record)
-    tasks,active_digest=make_tasks(csv_root)
-    if csv_root!=DATA/'PN_ego':
-        allowed={t[2] for t in tasks}
-        excluded=[p for p in (DATA/'opticalflow').glob('*/*.png') if p not in allowed]
-        if excluded:
-            archive=DATA/f'opticalflow_benchmark_excluded_{time.time_ns()}'
-            for p in excluded:
-                destination=archive/p.parent.name/p.name
-                destination.parent.mkdir(parents=True,exist_ok=True)
-                p.rename(destination)
-            print(f'Preserved {len(excluded)} benchmark PNGs outside subset in {archive}',flush=True)
+    csv_root=cli.csv_root.resolve()
+    tasks,active_digest=make_tasks(csv_root,cli.include_test)
+    if not tasks:raise ValueError(f'No annotation frames found: {csv_root}')
     pending=[t for t in tasks if not complete(t[2])]
-    print('FLOW_ACTIVE_MANIFEST',json.dumps({'csv_root':str(csv_root),'requested_frames':len(tasks),'pending':len(pending),'estimated_remaining_hours':len(pending)*record['seconds_per_frame']/3600}),flush=True)
+    print('FLOW_ACTIVE_MANIFEST',json.dumps({'csv_root':str(csv_root),'requested_frames':len(tasks),'pending':len(pending),'estimated_remaining_hours':len(pending)*record['seconds_per_frame']/3600 if record else None}),flush=True)
     if pending and infer is None: infer,flow_viz=load_model()
     seconds=calculate(pending,infer,flow_viz,'active') if pending else 0
     assert all(complete(t[2]) for t in tasks)

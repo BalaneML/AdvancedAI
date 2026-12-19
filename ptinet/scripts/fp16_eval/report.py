@@ -5,7 +5,7 @@ from pathlib import Path
 import zipfile
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS','1')
-os.environ.setdefault('MPLCONFIGDIR','/home/bell/ai/ptinet/reports/flow_study/.matplotlib_cache')
+os.environ.setdefault('MPLCONFIGDIR',str(Path(__file__).resolve().parents[2] / 'reports/flow_study/.matplotlib_cache'))
 from protocol import A_MODELS, COUNT, OUT, ROOT, PARENT, b_name, b_config, c, full_config
 from stats import cluster_bootstrap
 import numpy as np
@@ -190,7 +190,7 @@ def main():
             bundle.write(OUT/name,arcname=name)
     with zipfile.ZipFile(temp) as bundle:
         assert bundle.testzip() is None and bundle.namelist()==files
-        assert all(b'/home/bell/' not in bundle.read(name) for name in files if not name.endswith('.png'))
+        assert all((b'/home/' + b'bell/') not in bundle.read(name) for name in files if not name.endswith('.png'))
     temp.replace(target)
     print(target,target.stat().st_size,flush=True)
 

@@ -1,6 +1,5 @@
 """Resumable training queue for the 0.5/1.0/1.5-second JAAD comparison."""
 import argparse
-import fcntl
 import importlib.util
 import os
 from pathlib import Path
@@ -104,7 +103,7 @@ def launch():
             subprocess.run(command,stdout=stream,stderr=subprocess.STDOUT,check=True)
 
     with (OUT/'queue.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        c.runtime.lock_exclusive(lock)
         if (OUT/'anomaly.json').exists():
             status('stopped_anomaly',anomaly=read(OUT/'anomaly.json'))
             return

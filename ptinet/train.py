@@ -3,6 +3,7 @@ import os
 import argparse
 import math
 import random
+import shutil
 from pathlib import Path
 
 import torch
@@ -46,7 +47,7 @@ def parse_config_file(file_path):
 
 
 # Arguments
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description='Train PTINet network')
     
     parser.add_argument('--data_dir', type=str,
@@ -119,7 +120,7 @@ def parse_args():
                         help='Use input emdedding as a feature',
                         required=False)
     
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     return args
 
@@ -458,7 +459,11 @@ def train(args, train, val):
         best_name = run_dir / f'model_best{args.lr}_{args.hidden_size}{suffix}.pkl'
         temp = run_dir / 'best_final.partial'
         temp.unlink(missing_ok=True)
-        os.link(run_dir / best_file, temp)
+        try:
+            os.link(run_dir / best_file, temp)
+        except OSError:
+            # Some filesystems do not permit hard links; retain atomic publication.
+            shutil.copyfile(run_dir / best_file, temp)
         temp.replace(best_name)
 
     df = pd.DataFrame(data, columns =['epoch', 'train_loss_s', 'val_loss_s', 'train_loss_c', 'val_loss_c',\
@@ -537,9 +542,10 @@ if __name__ == '__main__':
     config = parse_config_file(cfg_path)
     if config.get('use_argument_parser')== False:
     # Override command-line arguments with values from the configuration file
-        for arg in vars(args):
-            if arg in config:
-                setattr(args, arg, config[arg])
+        for arg, value in config.items():
+            setattr(args, arg, value)
+    from tools.runtime import normalize_modalities
+    normalize_modalities(vars(args))
     # [patch] fall back to CPU when CUDA is not available
     if str(args.device).startswith('cuda') and not torch.cuda.is_available():
         args.device = 'cpu'
@@ -563,7 +569,10 @@ if __name__ == '__main__':
                     'train_video_fraction': args.train_video_fraction}
                    if args.dataset == 'jaad' else {}),
                 **({'raw_flow': True, 'raw_flow_root': args.raw_flow_root,
-                    'raw_flow_scale': args.raw_flow_scale} if args.raw_flow else {})
+                    'raw_flow_scale': args.raw_flow_scale} if args.raw_flow else {}),
+                **({key: getattr(args, key) for key in ('flow_png_root', 'image_study_frames',
+                    'image_study_latest', 'image_study_crop', 'image_study_cache')
+                    if hasattr(args, key)} if args.dataset == 'jaad' else {})
                 )
 
     os.makedirs(os.path.join(args.out_dir, args.log_name), exist_ok=True)

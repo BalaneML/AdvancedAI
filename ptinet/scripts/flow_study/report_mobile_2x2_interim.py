@@ -1,5 +1,4 @@
 """Publish the MobileNet results once its three completed validation files exist."""
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,7 @@ import zipfile
 
 os.environ['OPENBLAS_NUM_THREADS'] = '1'
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'PTINet_corrected/tools/flow_image_2x2'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/flow_image_2x2'))
 from build_report import cluster_bootstrap, pd, csv
 from study import (D1, FLOW_MOBILE, NOFLOW_MOBILE, FOLLOW, FP16, IDENTITY, METRICS, OUT,
                    c, checkpoint, learning_curve, plan, run_name)
@@ -113,7 +112,7 @@ def publish():
 
 def main():
     with (OUT / 'mobile_interim.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        c.runtime.lock_exclusive(lock)
         try:
             while True:
                 completed = [run for run in FILES if (OUT / run / 'complete.json').exists()]

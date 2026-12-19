@@ -147,6 +147,15 @@ RAFT は 960×540 で 20 回反復した場合の値。合計は RAFT 1 回と�
 
 ## 6. 結果ファイルの場所
 
+光フローなしのモデルは [exp-yan-noflow-v1 Release](https://github.com/BalaneML/AdvancedAI/releases/tag/exp-yan-noflow-v1) の `JAAD-noflow-best.pkl`。`ptinet/` で `bash scripts/download_checkpoints.sh` を実行すると取得・検証できる。
+
+```bash
+python tools/train.py --config configs/exp/yan_noflow_full.yml
+python tools/evaluate.py --config configs/exp/yan_noflow_full.yml --checkpoint checkpoints/JAAD-noflow-best.pkl --noise legacy
+```
+
+学習済み重みで評価する場合は2行目のみ実行する。MobileNet+GRUと共通のVAE乱数で比較する場合は `--noise paired --seed 0` を指定する。
+
 | フォルダ | 中身 |
 |---|---|
 | `results/exp_yan_noflow/step1_prepare/` | 切り替えの追加と動作確認（コードの差分を含む） |

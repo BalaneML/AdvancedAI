@@ -26,9 +26,9 @@ def measure():
     for key in list(sys.modules):
         if key=='utils' or key.startswith('utils.'):
             module=sys.modules[key]
-            if str(ROOT/'RAFT') in str(getattr(module,'__file__','')):
+            if str(ROOT/'third_party/RAFT') in str(getattr(module,'__file__','')):
                 del sys.modules[key]
-    sys.path.remove(str(ROOT/'RAFT/core'))
+    sys.path.remove(str(ROOT/'third_party/RAFT/core'))
     sys.path.insert(0,str(ROOT/'scripts/fp16_eval'))
     from evaluate import Noise
 
@@ -133,7 +133,7 @@ def measure():
     c.atomic(OUT/'latency_protocol.json',dict(commit=version,gpu=torch.cuda.get_device_name(),batch=1,
         warmup=30,measured=100,preflight_commit=prepared['commit'],fp32=True,
         raft='official RAFT-things, 960x540, FP32, 20 iterations, RGBA',
-        raft_checkpoint_sha256=c.sha(ROOT/'RAFT/models/raft-things.pth'),
+        raft_checkpoint_sha256=c.sha(ROOT/'third_party/RAFT/models/raft-things.pth'),
         steady='one new RAFT pair, previous 15 precomputed flow tensors resident in CPU memory',
         cold='all 16 RAFT pairs computed, same predecoded frames as steady',
         frames='ConvLSTM oldest 5, MobileNet latest 5, same W240xH426; camera-memory modes exclude disk and PNG decode',

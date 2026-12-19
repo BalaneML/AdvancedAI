@@ -32,14 +32,14 @@ SIZES = {'raft960': (960, 540), 'raft426': (426, 240),
 
 def colorizer():
     import importlib.util
-    spec = importlib.util.spec_from_file_location('original_flow_viz', ROOT / 'RAFT/core/utils/flow_viz.py')
+    spec = importlib.util.spec_from_file_location('original_flow_viz', ROOT / 'third_party/RAFT/core/utils/flow_viz.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.flow_to_image
 
 def load_model(variant, size):
     is_sea = variant.startswith('sea')
-    project = SEA if is_sea else ROOT / 'RAFT'
+    project = SEA if is_sea else ROOT / 'third_party/RAFT'
     sys.path.insert(0, str(project / 'core'))
     if is_sea:
         sys.path.insert(0, str(DEPS))

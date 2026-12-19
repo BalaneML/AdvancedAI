@@ -6,12 +6,12 @@ JAAD の test では、0.5 秒の ADE・FDE と 1.0 秒の ADE が改善し、�
 
 ## 学習と評価
 
-引き継ぎは `exp/yan-mobilenet` から始めてください。実験コードと集計の初回公開版は `exp-yan-mobilenet-v1` タグで固定できます。
+引き継ぎは `main` から始めてください。実験コードと集計の初回公開版は `exp-yan-mobilenet-v1` タグで固定できます。
 
 Python 3.12、PyTorch 2.9.1。AMD 測定環境は ROCm 7.2.1 です。異なる GPU の時間は同一条件の速度比較に混ぜないでください。Python 環境は [環境構築手順](README.md#5-環境構築) を参照してください。JAAD は提供元の条件に従って各自で取得します。データと学習済み重みは配布対象外です。既存の重みが手元にあれば評価から実行できます。
 
 ```bash
-git clone --branch exp/yan-mobilenet https://github.com/BalaneML/AdvancedAI.git
+git clone --branch main https://github.com/BalaneML/AdvancedAI.git
 cd AdvancedAI/ptinet
 bash scripts/setup_env.sh rocm-wsl
 export HSA_ENABLE_DXG_DETECTION=1
@@ -29,12 +29,12 @@ NVIDIA 環境では環境構築の引数を `cuda` にしてください。元�
 
 ```bash
 config=configs/exp/mobilenet/noflow_mobile_out15_s0.json
-.venv/bin/python tools/reproduce_mobilenet.py train --config "$config"
+.venv/bin/python tools/train.py --config "$config"
 checkpoint=runs/repro_noflow_mobile_out15_s0/model_best0.001_512.pkl
-.venv/bin/python tools/reproduce_mobilenet.py evaluate --config "$config" --checkpoint "$checkpoint"
+.venv/bin/python tools/evaluate.py --config "$config" --checkpoint "$checkpoint" --noise paired
 ```
 
-学習は validation ADE 最小のチェックポイントを保存します。開発と条件選択には validation を使います。報告済みの test は設定やチェックポイントの再選択に使いません。test を再現する場合も全設定とチェックポイントを固定してから評価します。test を準備する際は上記データ準備コマンドに `--include-test`、評価コマンドに `--split test` を付けます。評価は FP32、外部 VAE ノイズ seed 0、batch 2、端数バッチを保持します。公開コマンドは再現用で、元のローカル実験のオーケストレーションと実測結果は別途保存しています。
+学習は validation ADE 最小のチェックポイントを保存します。`resume_epochs: true` の設定では、epoch完了後に中断した場合、同じ学習コマンドで再開できます。開発と条件選択には validation を使います。報告済みの test は設定やチェックポイントの再選択に使いません。test を再現する場合も全設定とチェックポイントを固定してから評価します。test を準備する際は上記データ準備コマンドに `--include-test`、評価コマンドに `--split test` を付けます。`--noise paired` の評価は FP32、外部 VAE ノイズ seed 0、batch 2、端数バッチを保持します。公開コマンドは再現用で、元のローカル実験のオーケストレーションと実測結果は別途保存しています。
 
 ## 軌跡の精度
 

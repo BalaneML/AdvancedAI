@@ -29,5 +29,8 @@
   "train_video_fraction": 1.0,
   "image_resize_width": 240,
   "image_resize_height": 426,
-  "skip_test": true
+  "skip_test": true,
+  "evaluation_noise": "paired",
+  "expected_validation_windows": 616,
+  "expected_test_windows": 416
 }

@@ -98,9 +98,9 @@ def preflight():
     import numpy as np
     import pandas as pd
     version=c.setup(gpu=False)
-    assert subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()==PARENT
+    parent=subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()
     previous=read(FOLLOW/'preflight.json')['windows']
-    assert read(PART1/'preflight.json')['commit']==PARENT
+    assert read(PART1/'preflight.json')['commit'] in (PARENT,version)
     assert read(PART1.parent/'status.json')['state']=='awaiting_part_2'
     reference=prior_config(prior_run(FLOW_CONV,1))
     windows, records, required = {}, {}, {}
@@ -149,9 +149,9 @@ def preflight():
         states=dict(zip(unique,pool.map(flow_state,unique)))
     targets=[str(k.relative_to(FLOW_ROOT)) for k,state in states.items() if state!='available']
     cfg=read(ROOT/'logs/flow_settings.json')
-    raft_sha=c.sha(ROOT/'RAFT/models/raft-things.pth')
+    raft_sha=c.sha(ROOT/'third_party/RAFT/models/raft-things.pth')
     assert raft_sha==read(PART1/'latency_protocol.json')['raft_checkpoint_sha256']
-    prepared=dict(commit=version,parent=PARENT,windows=windows,reused=records,
+    prepared=dict(commit=version,parent=parent,historical_parent=PARENT,windows=windows,reused=records,
                   noise_sha256=original_times,
                   flow=dict(unique_targets=len(unique),by_output={o:dict(required=len(paths),
                        missing=sum(states[k]=='missing' for k in paths),invalid=sum(states[k]=='invalid' for k in paths))
@@ -185,7 +185,7 @@ def fill_cache():
         sys.path.insert(0,str(ROOT/'scripts'))
         import compute_flow as raft
         assert raft.SETTINGS==spec['settings']
-        assert c.sha(ROOT/'RAFT/models/raft-things.pth')==spec['raft_checkpoint_sha256']
+        assert c.sha(ROOT/'third_party/RAFT/models/raft-things.pth')==spec['raft_checkpoint_sha256']
         raft.cv2.setNumThreads(1)
         sizes={}
         tasks=[]

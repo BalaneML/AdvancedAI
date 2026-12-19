@@ -17,7 +17,7 @@ import torchvision.transforms.functional as TF
 def main():
     began=time.monotonic()
     version=c.setup(gpu=False)
-    assert subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()==PARENT
+    parent=subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()
     from datasets.image_study import selected_indices,resize_image,view_path
     sys.path.insert(0,str(ROOT/'scripts/lightweight'))
     from bench import resize as benchmark_resize, VARIANTS
@@ -118,7 +118,7 @@ def main():
     weights=ROOT/'downloads/torch_hub/hub/checkpoints/mobilenet_v3_small-047dcff4.pth'
     hash_weights=c.sha(weights)
     assert hash_weights.startswith('047dcff4')
-    c.atomic(OUT/'plan.json',dict(commit_id=version,parent_commit=PARENT,groups=GROUPS,active_groups=ACTIVE,
+    c.atomic(OUT/'plan.json',dict(commit_id=version,parent_commit=parent,historical_parent_commit=PARENT,groups=GROUPS,active_groups=ACTIVE,
            deferred_groups=[5,6],estimated_three_seed_hours=ESTIMATE,control=controls,cache=spec,
            newly_prepared_views=written,preflight_seconds=time.monotonic()-began,
            mobilenet_weights_sha256=hash_weights,exact_input_checks=checks))

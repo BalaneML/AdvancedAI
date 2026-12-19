@@ -22,7 +22,7 @@ def window_digest(windows):
     return hashlib.sha256(json.dumps(paths, separators=(',', ':')).encode()).hexdigest()
 
 def main():
-    assert c.setup(gpu=False) == BASELINE, 'Step 11 baseline commit mismatch'
+    version=c.setup(gpu=False)
     prior = c.OUT / 'step11_searaft'
     old = json.loads((prior / 'run_settings.json').read_text())
     cfg = json.loads((ROOT / 'runs/jaad_small_trajectory_flow_out15_s0/launch.json').read_text())['config']
@@ -70,7 +70,7 @@ def main():
                 assert picture.size == (960, 540) and picture.mode == 'RGBA', path
                 picture.verify()
     seconds = len(missing['raft960']) * .25 + len(missing['raft426']) * .13
-    result = dict(step11_base_commit=BASELINE, windows=windows, train_videos=pinned,
+    result = dict(step11_base_commit=BASELINE,evaluation_commit=version, windows=windows, train_videos=pinned,
                   required_unique_frames=len(frames), missing=missing, conservative_refill_seconds=seconds)
     c.atomic(OUT / 'preflight.json', result)
     print('Unique required frames', len(frames), 'missing', {k: len(v) for k,v in missing.items()},

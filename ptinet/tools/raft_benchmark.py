@@ -3,7 +3,7 @@ sys.dont_write_bytecode=True
 import argparse,json,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-p=argparse.ArgumentParser();p.add_argument('--pairs',required=True);p.add_argument('--size',nargs=2,type=int,required=True);args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--pairs',required=True);p.add_argument('--size',nargs=2,type=int,required=True);p.add_argument('--warmup',type=int,default=10);args=p.parse_args()
 sys.path.insert(0,str(ROOT/'third_party/RAFT/core'))
 import torch,numpy as np,cv2
 from raft import RAFT
@@ -15,6 +15,6 @@ with torch.no_grad():
   tensors=[torch.from_numpy(cv2.cvtColor(cv2.resize(cv2.imread(path),tuple(args.size)),cv2.COLOR_BGR2RGB)).permute(2,0,1).float()[None].cuda() for path in pair]
   padder=InputPadder(tensors[0].shape);a,b=padder.pad(*tensors)
   if index==0:
-   for _ in range(10):net(a,b,iters=20,test_mode=True)
+   for _ in range(args.warmup):net(a,b,iters=20,test_mode=True)
   torch.cuda.synchronize();start=time.perf_counter();net(a,b,iters=20,test_mode=True);torch.cuda.synchronize();times.append((time.perf_counter()-start)*1000)
 print(json.dumps({'raft_median_ms':float(np.median(times)),'samples':len(times),'iters':20}))

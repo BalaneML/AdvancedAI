@@ -49,7 +49,7 @@ def main():
             expected.append(name)
     with zipfile.ZipFile(temp) as archive:
         assert archive.testzip() is None and archive.namelist() == expected
-        assert all(b'/home/bell/' not in archive.read(name) for name in expected if not name.endswith('.png'))
+        assert all((b'/home/' + b'bell/') not in archive.read(name) for name in expected if not name.endswith('.png'))
     temp.replace(ARCHIVE)
     print(f'{ARCHIVE} ({ARCHIVE.stat().st_size:,} bytes, {len(expected)} files)')
 

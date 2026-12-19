@@ -7,7 +7,7 @@ import common as c
 
 def main():
  start=time.monotonic();version=c.setup();import pandas as pd
- out=c.OUT/'step3_masking';out.mkdir(exist_ok=True);cp=c.ROOT/'runs/jaad_corr_lcf_out15_s0/model_best0.001_512.pkl'
+ out=c.OUT/'step3_masking';out.mkdir(exist_ok=True);cp=c.published_checkpoint('jaad_corr_lcf_out15_s0')
  rows=[];groups=[]
  for condition in ['base','zero_flow','zero_image']:
   f,row=c.evaluate(c.cfg(),cp,out/condition,condition);rows.append(row)

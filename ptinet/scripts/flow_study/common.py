@@ -7,6 +7,13 @@ ROOT=Path(__file__).resolve().parents[2];PROJECT=ROOT;OUT=ROOT/'reports/flow_stu
 PYTHON=sys.executable
 sys.path.insert(0,str(PROJECT/'tools'))
 import diag_intention_val as diag
+import runtime
+
+PUBLISHED_CONFIGS={
+ 'jaad_corr_lcf_out15_s0':'configs/full.yml',
+ 'jaad_corr_nolcf_out15_s0':'configs/d2.yml',
+ 'jaad_corr_noflow_out15_s0':'configs/exp/yan_noflow_full.yml',
+}
 
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def now():return datetime.datetime.now().astimezone().isoformat()
@@ -17,12 +24,24 @@ def commit():
  assert not dirty,'Model source is uncommitted: '+dirty
  return subprocess.check_output(['git','-C',str(PROJECT),'rev-parse','HEAD'],text=True).strip()
 def cfg(**extra):
- import yaml
- x=yaml.safe_load((PROJECT/'configs/runs/jaad_corr_lcf_out15_s0.yml').read_text())
- x.update(seed=0,train_video_fraction=1.,image_resize_width=240,image_resize_height=426,skip_test=True)
+ x=published_config('jaad_corr_lcf_out15_s0')
  x.update(extra);return x
+def published_config(name):
+ x=runtime.config(PUBLISHED_CONFIGS[name]);x['log_name']=name
+ return x
+def published_checkpoint(name):
+ local=ROOT/'runs'/name/'model_best0.001_512.pkl'
+ if local.is_file():return local
+ for row in json.loads((ROOT/'results/checkpoint_assets.json').read_text()):
+  if row['run']==name:
+   asset=ROOT/'checkpoints'/row['asset_name']
+   if asset.is_file():
+    assert asset.stat().st_size==row['bytes'] and sha(asset)==row['sha256'],asset
+    return asset
+ return local
 def setup(gpu=True):
  diag.block_test_reads()
+ OUT.mkdir(parents=True,exist_ok=True)
  os.environ['TORCH_HOME']=str(ROOT/'downloads/torch_hub');os.environ['MPLCONFIGDIR']=str(OUT/'.matplotlib_cache')
  sys.path.insert(0,str(PROJECT))
  import torch
@@ -30,7 +49,7 @@ def setup(gpu=True):
  if gpu:
   import runpy
   runpy.run_path(str(ROOT/'scripts/gpu_guard.py'))
-  assert torch.cuda.is_available() and '9070 XT' in torch.cuda.get_device_name(0)
+  assert torch.cuda.is_available(),'GPU unavailable'
  return commit()
 def data(config,split='val',images=None,flow=None):
  import datasets

@@ -26,10 +26,22 @@ def main():
     del output
    del t,b
  del nets;gc.collect();torch.cuda.empty_cache()
- # Official RAFT worker from A is reused without altering its source; globals OUT redirected in a fresh process.
- command="import sys;sys.dont_write_bytecode=True;from pathlib import Path;sys.path.insert(0,'/home/bell/ai/ptinet/PTINet/tools');import profile_val;p=Path('/home/bell/ai/ptinet/reports/flow_study/step2_timing');profile_val.OUT=p;profile_val.raft()"
- subprocess.run([sys.executable,'-c',command],check=True,timeout=1800)
- raft=json.loads((out/'raft_result.json').read_text())['resolutions'];raft_ms={(r['width'],r['height']):r['median_ms'] for r in raft}
+ # Reuse the public RAFT timing worker on 50 validation frame pairs.
+ pairs=[]
+ for paths in d.data.imagefolderpath.iloc[:50]:
+  first=Path(paths[0]);second=first.with_name(f'{int(first.stem)+1:05d}.png')
+  if not second.is_file():second=first;first=first.with_name(f'{int(first.stem)-1:05d}.png')
+  assert first.is_file() and second.is_file()
+  pairs.append([str(first),str(second)])
+ assert len(pairs)==50
+ pair_file=out/'raft_pairs.json';c.atomic(pair_file,pairs)
+ raft=[]
+ for width,height in ((960,540),(426,240)):
+  result=subprocess.check_output([sys.executable,str(c.ROOT/'tools/raft_benchmark.py'),'--pairs',str(pair_file),'--size',str(width),str(height),'--warmup','5'],text=True,timeout=1800)
+  measured=json.loads(result)
+  raft.append({'width':width,'height':height,'median_ms':measured['raft_median_ms'],'samples':measured['samples']})
+ c.atomic(out/'raft_result.json',{'resolutions':raft})
+ raft_ms={(r['width'],r['height']):r['median_ms'] for r in raft}
  base_ms=float(np.median(measurements['Baseline']));end_base=base_ms+raft_ms[(960,540)]
  rows=[]
  for name,image,flow in modes:

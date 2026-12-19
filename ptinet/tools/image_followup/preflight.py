@@ -15,7 +15,6 @@ from study import (CACHE, CELLS, COUNTS, NEW_CACHE, OUT, PARENT, Job, MOBILE,
 def main():
     version = c.setup(gpu=False)
     parent = subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','HEAD^'],text=True).strip()
-    assert parent == PARENT
     import torch
     from datasets.image_study import resize_image, selected_indices, view_path
     from torchvision.transforms.functional import to_tensor
@@ -90,7 +89,7 @@ def main():
                 torch.testing.assert_close(actual,expected,rtol=0,atol=0)
                 checks.append(dict(output=output,split=split,latest=latest,batch_start=int(i),
                                    batch_size=2,max_abs_error=0))
-    c.atomic(OUT/'preflight.json',dict(commit=version,parent=parent,windows=windows,
+    c.atomic(OUT/'preflight.json',dict(commit=version,parent=parent,historical_parent=PARENT,windows=windows,
                                      checkpoints=references,cache=totals,input_checks=checks))
     print('PREFLIGHT',windows,totals,len(checks),flush=True)
 

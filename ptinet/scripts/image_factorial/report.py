@@ -6,7 +6,7 @@ import sys
 import zipfile
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS','1')
-os.environ.setdefault('MPLCONFIGDIR','/home/bell/ai/ptinet/reports/flow_study/.matplotlib_cache')
+os.environ.setdefault('MPLCONFIGDIR',str(Path(__file__).resolve().parents[2] / 'reports/flow_study/.matplotlib_cache'))
 sys.dont_write_bytecode=True
 from design import ROOT, OUT, c, FACTORS, launch, FULL
 sys.path.insert(0,str(ROOT/'scripts/fp16_eval'))
@@ -245,7 +245,7 @@ def main():
             z.write(OUT/name,arcname=name)
     with zipfile.ZipFile(temp) as z:
         assert z.testzip() is None and z.namelist()==names
-        assert all(b'/home/bell/' not in z.read(name) for name in names if not name.endswith('.png'))
+        assert all((b'/home/' + b'bell/') not in z.read(name) for name in names if not name.endswith('.png'))
     temp.replace(target)
     print(target,target.stat().st_size,flush=True)
 

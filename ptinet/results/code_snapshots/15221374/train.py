@@ -196,6 +196,7 @@ def train(args, train, val):
             mloss,speed_preds, crossing_preds = net(speed=speed, pos=pos,ped_attribute=ped_attribute,ped_behavior=ped_behavior,scene_attribute=scene_attribute,images=images,optical=optical,average=False)
             # speed_preds, crossing_preds = net(image_list=images, velocity=speed, position=pos,average=False)
             # intentions=0
+            # visual=viz.visualizer(inputs,speed_preds,crossing_preds,intentions,path='AUTHOR_WORKSPACE/Titan/titan_lstm_vae_clstm/bounding-box-prediction/visual')
             # visual.show_frame()
             # visual.show_sequence(save=True)
 

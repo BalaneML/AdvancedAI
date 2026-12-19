@@ -10,11 +10,12 @@ def main():
  from types import SimpleNamespace
  from torch.utils.data import Subset,DataLoader
  out=c.OUT/'step1_prepare';out.mkdir(parents=True,exist_ok=True)
- basehash=(out/'baseline_commit.txt').read_text().strip()
- source=subprocess.check_output(['git','-C',str(c.PROJECT),'show',basehash+':model/network_image.py'],text=True)
+ basehash=subprocess.check_output(['git','-C',str(c.PROJECT),'rev-parse','baseline-v1^{commit}'],text=True).strip()
+ (out/'baseline_commit.txt').write_text(basehash+'\n')
+ source=subprocess.check_output(['git','-C',str(c.PROJECT),'show',basehash+':ptinet/model/network_image.py'],text=True)
  module=types.ModuleType('baseline_model_snapshot');exec(compile(source,'baseline_model_snapshot.py','exec'),module.__dict__)
  config=c.cfg();dataset=c.data(config);batch=next(iter(DataLoader(Subset(dataset,range(2)),batch_size=2)))
- cp=c.ROOT/'runs/jaad_corr_lcf_out15_s0/model_best0.001_512.pkl'
+ cp=c.published_checkpoint('jaad_corr_lcf_out15_s0')
  torch.manual_seed(0);baseline=module.PTINet(SimpleNamespace(**config)).to('cuda')
  baseline.load_state_dict(torch.load(cp,map_location='cpu',weights_only=True));baseline.eval()
  current=c.model(config,cp);current.eval();t=c.inputs(batch)

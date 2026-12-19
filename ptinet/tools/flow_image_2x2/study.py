@@ -9,7 +9,7 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts/image_use'))
 from design import c, CACHE
 from report import learning_curve
@@ -40,7 +40,7 @@ def run_name(cell,seed):
 
 
 def checkpoint(run):
-    return ROOT/'runs'/run/'model_best0.001_512.pkl'
+    return c.published_checkpoint(run) if run in c.PUBLISHED_CONFIGS else ROOT/'runs'/run/'model_best0.001_512.pkl'
 
 
 def historical(run):
@@ -50,7 +50,9 @@ def historical(run):
 def config(run):
     folder=ROOT/'runs'/run
     if run==D1:
-        saved=json.loads((folder/'run_telemetry.json').read_text())
+        telemetry=folder/'run_telemetry.json'
+        if not telemetry.is_file():return c.published_config(D1)
+        saved=json.loads(telemetry.read_text())
         return {**c.cfg(),**saved['config'],'skip_test':saved['skip_test']}
     return json.loads((folder/'launch.json').read_text())['config']
 
@@ -84,7 +86,7 @@ def contract():
     version=c.setup(gpu=False)
     head=c.PROJECT
     import subprocess
-    assert subprocess.check_output(['git','-C',str(head),'rev-parse','HEAD^'],text=True).strip()==PARENT
+    parent=subprocess.check_output(['git','-C',str(head),'rev-parse','HEAD^'],text=True).strip()
     d1_data=FP16/D1
     d1_complete=json.loads((d1_data/'complete.json').read_text())
     assert d1_complete['train_seed']==0 and d1_complete['output']==15 and d1_complete['configured_batch_size']==2
@@ -136,7 +138,7 @@ def contract():
         with Image.open(name) as im:
             assert im.size==(960,540) and im.mode=='RGBA',str(name)
             assert im.getchannel('A').getextrema()==(255,255),str(name)
-    data=dict(commit=version,parent=PARENT,reused=saved,windows=windows,flow_frames=len(names),
+    data=dict(commit=version,parent=parent,historical_parent=PARENT,reused=saved,windows=windows,flow_frames=len(names),
               flow_sample_format_checked=len(samples),flow_dimensions=[960,540],flow_alpha=255,
               flow_missing=0,test_read=False)
     c.atomic(OUT/'preflight.json',data)

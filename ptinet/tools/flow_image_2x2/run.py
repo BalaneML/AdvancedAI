@@ -1,6 +1,5 @@
 """Resumable Part 1 queue. No Part 2 branch is scheduled."""
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -31,7 +30,7 @@ def launch():
 
     OUT.mkdir(exist_ok=True)
     with (OUT/'queue.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        c.runtime.lock_exclusive(lock)
         try:
             status('running')
             if not (OUT/'preflight.json').exists():

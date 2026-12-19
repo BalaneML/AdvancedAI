@@ -163,7 +163,7 @@ def package():
             archive.write(OUT / name, arcname=name)
     with zipfile.ZipFile(temp) as archive:
         assert archive.testzip() is None and archive.namelist() == names
-        assert all(b'/home/bell/' not in archive.read(name) for name in names if not name.endswith('.png'))
+        assert all((b'/home/' + b'bell/') not in archive.read(name) for name in names if not name.endswith('.png'))
     temp.replace(OUT / 'PTINet_SEA-RAFT_2x2_结果.zip')
 
 def main():

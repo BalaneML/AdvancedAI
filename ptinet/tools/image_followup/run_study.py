@@ -1,6 +1,5 @@
 """Durable sequential queue, with per-epoch training resume and stage reports."""
 import argparse
-import fcntl
 import os
 import subprocess
 import sys
@@ -38,7 +37,7 @@ def main():
         status('running')
 
     with (OUT/'queue.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        c.runtime.lock_exclusive(lock)
         started=c.now()
         try:
             if not (OUT/'preflight.json').exists():

@@ -6,6 +6,8 @@
 /ptinet/checkpoints
 /ptinet/third_party
 /ptinet/downloads
+/ptinet/reports
+/ptinet/logs
 *.pkl
 *.pth
 *.pt
