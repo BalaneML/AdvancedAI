@@ -50,6 +50,19 @@ class ConvLSTMCell(nn.Module):
         return ch, cc
 
     def init_hidden(self, batch_size, hidden, shape):
+        if getattr(self, 'adaptive_hidden', False):
+            # Output size of the input convolution, including padding for odd dimensions.
+            output_shape = tuple(
+                (n + 2 * self.padding - self.kernel_size) // self.conv_stride + 1
+                for n in shape
+            )
+            dimensions = (1, hidden, *output_shape)
+            if (self.Wci is None or self.Wci.shape != dimensions or
+                    self.Wci.dtype != self.Wxi.weight.dtype or self.Wci.device != self.Wxi.weight.device):
+                self.Wci, self.Wcf, self.Wco = (
+                    self.Wxi.weight.new_zeros(dimensions) for _ in range(3)
+                )
+            return tuple(self.Wxi.weight.new_zeros((batch_size, hidden, *output_shape)) for _ in range(2))
         if self.Wci is None:
             self.Wci = Variable(torch.zeros(1, hidden, shape[0]//self.conv_stride, shape[1]//self.conv_stride)).to(torch.device('cuda' if torch.cuda.is_available() else 'cpu'))
             self.Wcf = Variable(torch.zeros(1, hidden, shape[0]//self.conv_stride, shape[1]//self.conv_stride)).to(torch.device('cuda' if torch.cuda.is_available() else 'cpu'))

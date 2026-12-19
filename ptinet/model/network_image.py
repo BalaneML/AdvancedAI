@@ -31,9 +31,6 @@ class PTINet(nn.Module):
             self.ped_behavior_size=3
             self.scene_attribute_size=4
 
-        elif args.dataset=='titan':
-            self.size = 4
-            self.ped_behavior_size=3
         else:
             'wrong dataset'
 
@@ -64,6 +61,9 @@ class PTINet(nn.Module):
                 self.img_encoder   = nn.LSTM(input_size=512, hidden_size=args.hidden_size,num_layers=self.num_layers,batch_first=True)
             elif args.image_network == 'clstm':
                 self.clstm=ConvLSTM(input_channels=3, hidden_channels=[128, 64, 64, 32, 32], kernel_size=3, conv_stride=1,pool_kernel_size=(2, 2), step=5, effective_step=[4])
+                if getattr(args, 'image_latency_variant', None):
+                    from model.image_latency import build_image_encoder
+                    self.clstm = build_image_encoder(args)
                 self.pooling_h = nn.AdaptiveAvgPool2d((1, 1))
                 self.pooling_c = nn.AdaptiveAvgPool2d((1, 1))
                 self.linear_c= nn.Linear(in_features=32, out_features=512)
@@ -71,7 +71,8 @@ class PTINet(nn.Module):
 
         if args.use_opticalflow== True:
             self.resnet = models.resnet50(weights=ResNet50_Weights.DEFAULT)
-            self.resnet.conv1 = nn.Conv2d(4, 64, kernel_size=7, stride=2, padding=3, bias=False)
+            flow_channels = 2 if getattr(args, "raw_flow", False) else 4
+            self.resnet.conv1 = nn.Conv2d(flow_channels, 64, kernel_size=7, stride=2, padding=3, bias=False)
             self.resnet.fc = nn.Identity()
             self.op_encoder   = nn.LSTM(input_size=2048, hidden_size=args.hidden_size,num_layers=self.num_layers,batch_first=True)
 
@@ -95,6 +96,9 @@ class PTINet(nn.Module):
         
     def forward(self, speed=None, pos=None,ped_attribute=None,ped_behavior=None,scene_attribute=None,images=None,optical=None, average=False):
 
+        timing = getattr(self, 'latency_regions', None)
+        if timing is not None:
+            timing('trajectory_speed_encoding')
         sloss, x_hat, zsp,hsp, (recon_loss, kld_loss) = self.speed_encoder(speed)
         hsp = hsp[0].squeeze(0)
         zsp=torch.mean(zsp,axis=1)
@@ -107,6 +111,8 @@ class PTINet(nn.Module):
 
 
 
+        if timing is not None:
+            timing('LCF')
         pbloss = 0  # [patch] was undefined when use_attribute=False (needed for the LCF ablation)
         psloss = 0
         if self.args.use_attribute == True:
@@ -122,11 +128,15 @@ class PTINet(nn.Module):
 
                 pb=self.mlp(ped_attribute)
 
+        if timing is not None:
+            timing('image_branch')
         if self.args.use_image==True:
             batch_size, seq_len, c, h, w = images.size()
 
             if self.args.image_network=='clstm':
                 batch_size, seq_len, c, h, w = images.size()
+                if getattr(self.args, 'image_latency_latest', False):
+                    images = images[:, -self.args.image_latency_frames:]
                 _,(himg, cimg)=self.clstm(images)
                 himg=self.pooling_h(himg).view(himg.size(0), -1)
                 himg=self.linear_h(himg)
@@ -143,15 +153,17 @@ class PTINet(nn.Module):
                 zim = torch.mean(zim,axis=1)
         if self.args.use_opticalflow==True:
             batch_size_op, seq_len_op, c_op, h_op, w_op = optical.size()
-            optical = optical.view(batch_size * seq_len_op, c_op, h_op, w_op)
+            optical = optical.view(batch_size_op * seq_len_op, c_op, h_op, w_op)
             op_feats = self.resnet(optical)
-            op_feats = op_feats.view(batch_size, seq_len_op, -1)
+            op_feats = op_feats.view(batch_size_op, seq_len_op, -1)
 
             _, (himg_op, cimg_op) = self.op_encoder(op_feats)
             himg_op = himg_op[-1,:,:].squeeze(0)
             cimg_op = cimg_op[-1,:,:].squeeze(0)
 
 
+        if timing is not None:
+            timing('other_pre_decoder')
         outputs=[]
 
         if self.args.dataset == 'jaad' or self.args.dataset == 'pie':   
@@ -195,7 +207,9 @@ class PTINet(nn.Module):
         # outputs = []
         
         
-        speed_outputs    = torch.tensor([], device=self.args.device)
+        if timing is not None:
+            timing('trajectory_decoder')
+        speed_outputs    = speed.new_empty(0)
         in_sp = speed[:,-1,:]
         
         hds = hpo + hsp
@@ -225,7 +239,9 @@ class PTINet(nn.Module):
         outputs.append(speed_outputs)
 
         
-        crossing_outputs = torch.tensor([], device=self.args.device)
+        if timing is not None:
+            timing('crossing_decoder')
+        crossing_outputs = pos.new_empty(0)
         in_cr = pos[:,-1,:]
         
         hdc = hpo + hsp
@@ -256,6 +272,8 @@ class PTINet(nn.Module):
 
         outputs.append(crossing_outputs)
     
+        if timing is not None:
+            timing('other_post_decoder')
         if average:
             crossing_labels = torch.argmax(crossing_outputs, dim=2)
             intention = torch.max(crossing_labels,dim=1)[0]

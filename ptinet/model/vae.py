@@ -85,7 +85,13 @@ class LSTMVAE(nn.Module):
 
     def reparametize(self, mu, logvar):
         std = torch.exp(0.5 * logvar)
-        noise = torch.randn_like(std).to(self.device)
+        external_noise = getattr(self, 'paired_eval_noise', None)
+        if external_noise is None:
+            noise = torch.randn_like(std).to(self.device)
+        else:
+            if self.training or external_noise.shape != std.shape or external_noise.dtype != torch.float32:
+                raise ValueError("Paired VAE noise must match eval latent shape and be FP32")
+            noise = external_noise.to(device=std.device, dtype=std.dtype)
 
         z = mu + noise * std
         return z
@@ -133,6 +139,10 @@ class LSTMVAE(nn.Module):
         log_var = args[3]
 
         kld_weight = 0.00025  # Account for the minibatch samples from the dataset
+        # FP16 forward is opt-in. Keep auxiliary losses in FP32 so squaring
+        # normal JAAD pixel coordinates cannot overflow half precision.
+        if input.dtype == torch.float16:
+            recons, input, mu, log_var = (tensor.float() for tensor in (recons, input, mu, log_var))
         recons_loss = F.mse_loss(recons, input)
 
         kld_loss = torch.mean(

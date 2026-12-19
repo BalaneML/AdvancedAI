@@ -17,7 +17,7 @@ NVIDIA CUDA の例。Python3.12、git、wget、unzip と対応GPUドライバを
 
 [著者公開PTINet](https://github.com/munirfarzeen/PTINet) に基づく。位置・速度VAE、LCF、画像ConvLSTM、フローResNetと融合の構成は維持。以下の2つの誤りを修正し、同じ比較手順を全員で使う。著者コードの由来・引用は同リポジトリ参照。JAADは[提供元](https://github.com/ykotseruba/JAAD)の利用条件を各自確認する。
 
-## 3. 修改内容
+## 3. 修正内容
 
 パスの可搬化、train/val取り違え、PNG読込・DataLoader workers、標準指標出力を修正。validation に入ると `eval()`、終了時 `train()` に戻す。意図出力の softmax 直前の ReLU を除去。F1 は標準式 `2TP/(2TP+FP+FN)`（0除算=0）、系列スコア=max_t P(cross)、厳密な >0.5、Accuracyも系列単位。根拠は [diagnostics](results/diagnostics/README.md)。
 
@@ -32,7 +32,7 @@ NVIDIA CUDA の例。Python3.12、git、wget、unzip と対応GPUドライバを
 - 修正後も0.5秒横断予測はほぼ全て非横断、D1/D2ともF1=0。Accuracyだけで学習成功と判断しない。
 - attrib_decoder / fc_attrib 有定義だが forward では未使用。
 
-## 5. 環境搭建
+## 5. 環境構築
 
 実測はUbuntu/WSL2、Python3.12、RX9070XT、ROCm7.2.1、torch2.9.1、torchvision0.24.0。主要依存はrequirements.txtを固定。NVIDIAは `bash scripts/setup_env.sh cuda`（torch2.9.1/torchvision0.24.1/cu128）、AMD WSLは `bash scripts/setup_env.sh rocm-wsl`（AMD公式wheel・ホストドライバ依存）。CUDA構成はインストール手順を用意したが、このPCで実測していない。
 

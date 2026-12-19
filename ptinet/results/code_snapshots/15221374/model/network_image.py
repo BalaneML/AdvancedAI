@@ -31,9 +31,6 @@ class PTINet(nn.Module):
             self.ped_behavior_size=3
             self.scene_attribute_size=4
 
-        elif args.dataset=='titan':
-            self.size = 4
-            self.ped_behavior_size=3
         else:
             'wrong dataset'
 

@@ -12,6 +12,7 @@ parser.add_argument('--train_ratio', type=float, default=0.7, help='Ratio of tra
 parser.add_argument('--val_ratio', type=float, default=0.2, help='Ratio of val video between [0.1]')
 parser.add_argument('--test_ratio', type=float, default=0.1, help='Ratio of test video between [0.1]')
 
+parser.add_argument('--include-test', action='store_true')
 args = parser.parse_args()
 
 data_path = args.data_path
@@ -34,7 +35,10 @@ root=Path(__file__).resolve().parents[1]
 train_videos=(root/'splits/jaad_train_videos.txt').read_text().splitlines()
 val_videos=(root/'splits/jaad_val_videos.txt').read_text().splitlines()
 jaad=jaad_data.JAAD(data_path=data_path,regen_pkl=True)
-jaad._get_video_ids=lambda:train_videos+val_videos
+test_videos=(root/'splits/jaad_test_videos.txt').read_text().splitlines() if args.include_test else []
+if test_videos:
+    os.makedirs(os.path.join(data_path, 'PN_ego', 'test'), exist_ok=True)
+jaad._get_video_ids=lambda:train_videos+val_videos+test_videos
 dataset=jaad.generate_database()
 
 for video in dataset:
@@ -130,4 +134,6 @@ for video in dataset:
         data_to_write.to_csv(os.path.join(data_path, 'PN_ego', 'train', video+'.csv'), index=False)
     elif video in val_videos:
         data_to_write.to_csv(os.path.join(data_path, 'PN_ego', 'val', video+'.csv'), index=False)
+    elif video in test_videos:
+        data_to_write.to_csv(os.path.join(data_path, 'PN_ego', 'test', video+'.csv'), index=False)
     
